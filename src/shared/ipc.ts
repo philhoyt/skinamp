@@ -1,0 +1,113 @@
+import type { Song } from './subsonic-types'
+
+/** Subsonic client methods the renderer may call through IPC. */
+export const API_METHODS = [
+  'ping',
+  'getArtists',
+  'getArtist',
+  'getAlbum',
+  'getAlbumList2',
+  'getGenres',
+  'getSongsByGenre',
+  'getRandomSongs',
+  'getSong',
+  'search3',
+  'getStarred2',
+  'getPlaylists',
+  'getPlaylist',
+  'createPlaylist',
+  'updatePlaylist',
+  'deletePlaylist',
+  'star',
+  'unstar',
+  'setRating'
+] as const
+export type ApiMethod = (typeof API_METHODS)[number]
+
+export type TransportAction = 'playPause' | 'play' | 'pause' | 'next' | 'previous' | 'stop'
+
+export type PlayerCommand =
+  | { type: 'play'; songs: Song[]; startIndex?: number }
+  | { type: 'enqueue'; songs: Song[] }
+  | { type: 'transport'; action: TransportAction }
+  | { type: 'setSkin'; url: string }
+  | { type: 'setVolume'; volume: number }
+
+export type PlaybackStatus = 'PLAYING' | 'PAUSED' | 'STOPPED'
+
+export interface NowPlaying {
+  song: Song | null
+  status: PlaybackStatus
+}
+
+/** Colors parsed by Webamp from the skin's pledit.txt, used to theme the library window. */
+export interface SkinColors {
+  normal: string
+  current: string
+  normalbg: string
+  selectedbg: string
+  font: string
+}
+
+export interface SkinInfo {
+  /** File name inside the skins folder, or "default" for Webamp's built-in skin. */
+  id: string
+  name: string
+  url: string
+}
+
+export type DownloadStatus = 'queued' | 'downloading' | 'done' | 'error'
+
+export interface DownloadEntry {
+  songId: string
+  song: Song
+  status: DownloadStatus
+  bytes: number
+  totalBytes: number
+  file?: string
+  error?: string
+  lastAccess: number
+}
+
+export interface Settings {
+  alwaysOnTop: boolean
+  notifications: boolean
+  offlineMode: boolean
+  cacheLimitMB: number
+  currentSkin: string
+  volume: number
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  alwaysOnTop: false,
+  notifications: true,
+  offlineMode: false,
+  cacheLimitMB: 4096,
+  currentSkin: 'default',
+  volume: 75
+}
+
+export interface SessionInfo {
+  loggedIn: boolean
+  serverUrl?: string
+  username?: string
+}
+
+export interface LoginRequest {
+  serverUrl: string
+  username: string
+  password: string
+}
+
+/** Custom protocol URLs served by the main process. */
+export const naviUrl = {
+  stream: (songId: string): string => `navi://stream/${encodeURIComponent(songId)}`,
+  cover: (coverId: string, size = 300): string =>
+    `navi://cover/${encodeURIComponent(coverId)}?size=${size}`,
+  skin: (file: string): string => `navi://skin/${encodeURIComponent(file)}`
+}
+
+export function songIdFromUrl(url: string): string | null {
+  const m = /^navi:\/\/stream\/([^?#]+)/.exec(url)
+  return m?.[1] ? decodeURIComponent(m[1]) : null
+}

@@ -1,0 +1,705 @@
+/* Colors come from the active skin's pledit.txt (set by applySkinColors). */
+:root {
+  --skin-text: #00ff00;
+  --skin-current: #ffffff;
+  --skin-bg: #000000;
+  --skin-selected: #0000c6;
+  --skin-font: system-ui;
+  --text: color-mix(in srgb, var(--skin-text) 85%, white);
+  --muted: color-mix(in srgb, var(--skin-text) 55%, var(--skin-bg));
+  --bg: var(--skin-bg);
+  --panel: color-mix(in srgb, var(--skin-bg) 88%, var(--skin-text));
+  --panel-2: color-mix(in srgb, var(--skin-bg) 80%, var(--skin-text));
+  --border: color-mix(in srgb, var(--skin-bg) 70%, var(--skin-text));
+  --accent: var(--skin-current);
+  --selected: var(--skin-selected);
+  --danger: #ff5a5a;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    13px/1.4 var(--skin-font),
+    -apple-system,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+}
+a {
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+h1 {
+  font-size: 22px;
+  margin: 0 0 8px;
+  color: var(--accent);
+}
+h2 {
+  font-size: 15px;
+  margin: 16px 0 8px;
+  color: var(--accent);
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 11px;
+}
+.error {
+  color: var(--danger);
+}
+
+button,
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 5px 10px;
+}
+button {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--text);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.primary {
+  background: var(--selected);
+  color: var(--skin-current);
+  border-color: var(--selected);
+}
+button.danger {
+  color: var(--danger);
+}
+input:focus,
+button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ---------- layout ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  grid-template-rows: 1fr 64px;
+  height: 100%;
+}
+.sidebar {
+  grid-row: 1 / 2;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.layout.mac .sidebar {
+  padding-top: 12px;
+}
+.brand {
+  font-weight: bold;
+  font-size: 16px;
+  color: var(--accent);
+  padding: 0 6px;
+}
+.search input {
+  width: 100%;
+}
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sidebar nav button {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+}
+.sidebar nav button.active {
+  background: var(--selected);
+  color: var(--skin-current);
+}
+.offline-pill {
+  margin-top: auto;
+  text-align: center;
+  padding: 4px;
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.toolbar {
+  padding: 6px 16px 0;
+}
+.toolbar .back {
+  font-size: 18px;
+  padding: 0 10px;
+  line-height: 22px;
+}
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 20px 12px;
+  gap: 8px;
+  overflow: hidden;
+}
+.page.settings,
+.search-page {
+  overflow-y: auto;
+}
+.search-page .grow {
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+.state-msg {
+  padding: 40px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.page-header {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+}
+.page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.page-header .subtitle {
+  color: var(--muted);
+}
+.page-header .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.header-cover {
+  width: 140px;
+  height: 140px;
+  flex-shrink: 0;
+}
+.header-cover.round {
+  border-radius: 50%;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.tabs button {
+  background: transparent;
+}
+.tabs button.active {
+  background: var(--selected);
+  color: var(--skin-current);
+}
+
+/* ---------- covers & grids ---------- */
+.cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  background: var(--panel-2);
+  border-radius: 3px;
+}
+.cover-empty {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  color: var(--muted);
+}
+.album-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 16px;
+  align-content: start;
+  padding-right: 4px;
+}
+.search-page .album-grid {
+  flex: none;
+  max-height: 480px;
+}
+.album-card {
+  cursor: pointer;
+  min-width: 0;
+}
+.album-art {
+  position: relative;
+}
+.album-card:hover .cover {
+  outline: 2px solid var(--accent);
+}
+.play-overlay {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--skin-current);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.album-card:hover .play-overlay {
+  opacity: 1;
+}
+.album-name,
+.album-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 4px;
+}
+.album-artist {
+  margin-top: 0;
+  font-size: 12px;
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  align-content: start;
+}
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px;
+  gap: 2px;
+}
+.filter {
+  max-width: 280px;
+}
+
+/* ---------- song table ---------- */
+.song-table {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+}
+.song-scroll {
+  flex: 1;
+  overflow-y: auto;
+  outline: none;
+}
+.song-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: 44px 3fr 2fr 92px 56px 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  cursor: default;
+}
+.song-row.with-album {
+  grid-template-columns: 44px 3fr 2fr 2fr 92px 56px 32px;
+}
+.song-row > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-row.head {
+  position: static;
+  height: 28px;
+  background: var(--panel);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.song-row.odd {
+  background: color-mix(in srgb, var(--bg) 95%, var(--skin-text));
+}
+.song-row:not(.head):hover {
+  background: var(--panel-2);
+}
+.song-row.selected {
+  background: var(--selected) !important;
+}
+.song-row.current {
+  color: var(--skin-current);
+  font-weight: bold;
+}
+.c-num,
+.c-dur {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.badge {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--accent);
+}
+.rating span {
+  cursor: pointer;
+  color: var(--border);
+  font-size: 13px;
+}
+.rating span.on {
+  color: var(--accent);
+}
+.heart {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.heart.on {
+  color: var(--danger);
+}
+
+/* ---------- artists ---------- */
+.letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.letters button {
+  padding: 2px 6px;
+  background: transparent;
+}
+.list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+}
+.letter-row,
+.artist-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+.letter-row {
+  font-weight: bold;
+  color: var(--accent);
+  background: var(--panel);
+}
+.artist-row {
+  justify-content: space-between;
+  cursor: pointer;
+}
+.artist-row:hover {
+  background: var(--selected);
+  color: var(--skin-current);
+}
+
+/* ---------- now playing bar ---------- */
+.now-playing {
+  grid-column: 1 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  gap: 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.np-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.np-cover {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  font-size: 18px;
+}
+.np-title {
+  font-weight: bold;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.np-controls {
+  display: flex;
+  gap: 4px;
+}
+.np-controls button {
+  width: 36px;
+  height: 30px;
+  padding: 0;
+}
+
+/* ---------- menus, modals, toasts ---------- */
+.context-menu {
+  position: fixed;
+  z-index: 100;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  min-width: 200px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.context-menu li {
+  padding: 5px 14px;
+  cursor: pointer;
+}
+.context-menu li:hover:not(.disabled) {
+  background: var(--selected);
+  color: var(--skin-current);
+}
+.context-menu li.disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.context-menu li.sep {
+  height: 1px;
+  padding: 0;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  z-index: 90;
+}
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 18px;
+  width: 420px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal h2 {
+  margin: 0;
+}
+.modal .row input {
+  flex: 1;
+}
+.picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  max-height: 320px;
+}
+.picker-list button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.picker-list button:hover {
+  background: var(--selected);
+  color: var(--skin-current);
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.inline-form {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--selected);
+  color: var(--skin-current);
+  padding: 8px 16px;
+  border-radius: 4px;
+  z-index: 120;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- downloads / skins / settings ---------- */
+.usage-bar {
+  height: 6px;
+  width: 260px;
+  background: var(--panel-2);
+  margin-top: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.usage-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+.progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.progress-list li {
+  display: grid;
+  grid-template-columns: 1fr 160px 80px;
+  gap: 10px;
+  align-items: center;
+  padding: 2px 0;
+}
+.progress-list progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.skin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  flex: 1;
+}
+.skin-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.skin-list li.active {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+.hint {
+  font-size: 12px;
+}
+
+.settings section {
+  max-width: 640px;
+}
+.settings label {
+  display: block;
+  margin: 6px 0;
+}
+.settings label.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.settings input[type='number'] {
+  width: 90px;
+}
+
+/* ---------- login ---------- */
+.login {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.login-card {
+  width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.login-card h1 {
+  text-align: center;
+  font-size: 28px;
+}
+.login-card p {
+  margin: 0;
+  text-align: center;
+}
+.login-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.offline-link {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: transparent;
+  border: none;
+  color: var(--muted);
+}

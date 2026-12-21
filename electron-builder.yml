@@ -1,0 +1,47 @@
+appId: app.skinamp.player
+productName: Skinamp
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources
+    to: .
+    filter: ['*.png']
+asarUnpack: []
+fileAssociations:
+  - ext: wsz
+    name: Winamp Skin
+    description: Winamp Classic Skin
+    role: Viewer
+mac:
+  category: public.app-category.music
+  target:
+    - target: dmg
+      arch: [universal]
+  icon: build/icon.png
+  # Signing/notarization: set CSC_LINK / CSC_KEY_PASSWORD and APPLE_ID,
+  # APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID in the environment, then
+  # flip notarize to true.
+  notarize: false
+  hardenedRuntime: true
+  extendInfo:
+    NSAppleEventsUsageDescription: Skinamp does not use Apple Events.
+dmg:
+  artifactName: ${productName}-${version}-mac.${ext}
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  icon: build/icon.png
+  # Signing: set CSC_LINK / CSC_KEY_PASSWORD (or WIN_CSC_LINK) in the environment.
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-${version}-win-setup.${ext}
+linux:
+  target: [AppImage]
+  category: Audio
+npmRebuild: false
