@@ -1,9 +1,8 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import type { SavedLibraryWindow } from '@shared/bridge'
 import { useStore, type Store } from '../store'
+import { rectToBox, snapBox } from '../snap'
 import type { GenExColors, PlayerController } from '../webamp-host'
-
-const SNAP = 10
 
 /** gen.bmp frame thickness: what a window adds around its content area. */
 const CHROME = { width: 11 + 8, height: 20 + 14 }
@@ -148,12 +147,19 @@ function startMove(
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
     const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
       .filter((el) => el !== self)
-      .map((el) => el.getBoundingClientRect())
+      .map((el) => rectToBox(el.getBoundingClientRect()))
       .filter((r) => r.width > 0)
     const move = (ev: MouseEvent): void => {
-      let x = start.x + ev.clientX - start.mx
-      let y = start.y + ev.clientY - start.my
-      ;[x, y] = snap(x, y, box.width, box.height, others)
+      const proposed = {
+        x: start.x + ev.clientX - start.mx,
+        y: start.y + ev.clientY - start.my,
+        width: box.width,
+        height: box.height
+      }
+      const { x, y } = snapBox(proposed, others, {
+        width: window.innerWidth,
+        height: window.innerHeight
+      })
       store.set((w) => ({ ...w, x: Math.round(x), y: Math.round(y) }))
     }
     const up = (): void => {
@@ -202,20 +208,6 @@ function startResize(
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
   })
-}
-
-function snap(x: number, y: number, w: number, h: number, others: DOMRect[]): [number, number] {
-  const xs: number[] = [0, window.innerWidth - w]
-  const ys: number[] = [0, window.innerHeight - h]
-  for (const r of others) {
-    xs.push(r.right, r.left - w, r.left, r.right - w)
-    ys.push(r.bottom, r.top - h, r.top, r.bottom - h)
-  }
-  const near = (v: number, list: number[]): number => {
-    for (const c of list) if (Math.abs(v - c) < SNAP) return c
-    return v
-  }
-  return [near(x, xs), near(y, ys)]
 }
 
 const DEFAULT_GENEX: GenExColors = {

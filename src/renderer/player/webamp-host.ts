@@ -9,6 +9,7 @@ import type { SavedLibraryWindow, SavedWindow } from '@shared/bridge'
 import { ScrobbleTracker } from '@shared/scrobble'
 import type { Song } from '@shared/subsonic-types'
 import { WindowLayout } from './layout'
+import { rectToBox, snapBox } from './snap'
 import { Store } from './store'
 import { songToTrack } from './tracks'
 
@@ -132,6 +133,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   )
 
   const layout = new WindowLayout(webamp, [library, albumArt])
+  snapToFrames(webamp)
   addWindowMenuItems([
     { label: 'Media Library', store: library },
     { label: 'Album Art', store: albumArt }
@@ -272,6 +274,67 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   })
 
   return controller
+}
+
+/**
+ * Webamp snaps a dragged window to its own windows only. Snap it to the Media
+ * Library and Album Art as well, with the same rules: after each step of a
+ * drag, nudge the window onto any frame edge within reach.
+ */
+function snapToFrames(webamp: WebampInstance): void {
+  const dispatch = webamp.store.dispatch as (a: unknown) => void
+  type Positions = Record<string, { x: number; y: number }>
+  const positions = (): Positions =>
+    Object.fromEntries(
+      Object.entries(webamp.store.getState().windows.genWindows).map(([k, w]) => [k, w.position])
+    )
+  const elementFor = (key: string): Element | null =>
+    document.getElementById(`${key}-window`) ??
+    (key === 'milkdrop' ? document.querySelector('#webamp .window:not([id])') : null)
+
+  // The main window drags the native window instead, so only the others count.
+  let dragged: string | null = null
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      const win = (e.target as Element | null)?.closest?.('#webamp .window')
+      if (!win || win.id === 'main-window') dragged = null
+      else dragged = win.id ? win.id.replace(/-window$/, '') : 'milkdrop'
+    },
+    true
+  )
+  window.addEventListener('mouseup', () => (dragged = null), true)
+
+  let prev = positions()
+  let applying = false
+  webamp.store.subscribe(() => {
+    if (applying) return
+    const before = prev
+    const next = (prev = positions())
+    if (!dragged) return
+    // Exactly the dragged window moved: a drag step (re-fitting shifts them all).
+    const moved = Object.keys(next).filter(
+      (k) => before[k] && (before[k].x !== next[k]!.x || before[k].y !== next[k]!.y)
+    )
+    if (moved.length !== 1 || moved[0] !== dragged) return
+    const el = elementFor(dragged)
+    const frames = [...document.querySelectorAll('.sk-window')]
+      .map((f) => rectToBox(f.getBoundingClientRect()))
+      .filter((b) => b.width > 0)
+    if (!el || !frames.length) return
+    const { width, height } = el.getBoundingClientRect()
+    const box = { ...next[dragged]!, width, height }
+    const snapped = snapBox(box, frames)
+    if (snapped.x === box.x && snapped.y === box.y) return
+    applying = true
+    dispatch({
+      type: 'UPDATE_WINDOW_POSITIONS',
+      positions: { [dragged]: { x: snapped.x, y: snapped.y } },
+      absolute: true
+    })
+    applying = false
+    prev = positions()
+  })
 }
 
 /**
