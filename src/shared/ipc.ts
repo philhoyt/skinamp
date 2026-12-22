@@ -68,12 +68,15 @@ export interface Settings {
   cacheLimitMB: number
   currentSkin: string
   volume: number
+  /** Zoom for the whole player and library: 1, 1.5 or 2. */
+  uiScale: number
   /** Screen position of the player window's top-left corner. */
   playerPosition?: { x: number; y: number }
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   alwaysOnTop: false,
+  uiScale: 1,
   notifications: true,
   offlineMode: false,
   cacheLimitMB: 4096,
@@ -105,3 +108,5 @@ export function songIdFromUrl(url: string): string | null {
   const m = /^navi:\/\/stream\/([^?#]+)/.exec(url)
   return m?.[1] ? decodeURIComponent(m[1]) : null
 }
+
+export const UI_SCALES = [1, 1.5, 2] as const

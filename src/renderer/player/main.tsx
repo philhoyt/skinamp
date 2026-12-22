@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { LibraryProvider } from './library/context'
+import { AlbumArt } from './library/AlbumArt'
 import { MediaLibrary } from './library/MediaLibrary'
 import './library/library.css'
 import { startPlayer } from './webamp-host'
@@ -13,6 +14,7 @@ async function main(): Promise<void> {
   createRoot(host).render(
     <LibraryProvider player={player}>
       <MediaLibrary />
+      <AlbumArt player={player} />
     </LibraryProvider>
   )
   await player.layout.start()

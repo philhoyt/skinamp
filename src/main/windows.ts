@@ -40,7 +40,12 @@ export class PlayerWindow {
   private hitRects: Rectangle[] = []
   private ignoring = false
 
-  constructor(opts: { alwaysOnTop: boolean; position?: Point; onMoved: (p: Point) => void }) {
+  constructor(opts: {
+    alwaysOnTop: boolean
+    scale: number
+    position?: Point
+    onMoved: (p: Point) => void
+  }) {
     const primary = screen.getPrimaryDisplay().workArea
     const pos =
       opts.position && onScreen(opts.position)
@@ -49,7 +54,10 @@ export class PlayerWindow {
     this.onMoved = opts.onMoved
     this.win = new BrowserWindow({
       ...pos,
-      ...INITIAL,
+      // Start big enough for the layout at this scale: if the page is smaller
+      // than the Winamp windows, Webamp re-stacks them.
+      width: Math.round(INITIAL.width * opts.scale),
+      height: Math.round(INITIAL.height * opts.scale),
       title: 'Winamp',
       frame: false,
       // macOS rounds frameless windows by default, clipping the skin's corners.
@@ -70,7 +78,8 @@ export class PlayerWindow {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        backgroundThrottling: false
+        backgroundThrottling: false,
+        zoomFactor: opts.scale
       }
     })
     this.win.webContents.setWindowOpenHandler(({ url }) => {
@@ -98,6 +107,12 @@ export class PlayerWindow {
 
   /** Move the origin by (dx, dy) and set the size: the renderer already shifted its content. */
   fit(dx: number, dy: number, width: number, height: number): void {
+    // The renderer measures in CSS pixels; the window is in screen points.
+    const z = this.zoom
+    dx *= z
+    dy *= z
+    width *= z
+    height *= z
     const b = this.win.getBounds()
     const next = {
       x: Math.round(b.x + dx),
@@ -116,7 +131,26 @@ export class PlayerWindow {
     const b = this.win.getBounds()
     const area = screen.getDisplayMatching(b).workArea
     this.win.setBounds(area)
-    return { x: b.x - area.x, y: b.y - area.y }
+    const z = this.zoom
+    return { x: (b.x - area.x) / z, y: (b.y - area.y) / z }
+  }
+
+  private get zoom(): number {
+    return this.win.isDestroyed() ? 1 : this.win.webContents.getZoomFactor()
+  }
+
+  /**
+   * Zoom the whole UI. The window grows first so the page never gets smaller
+   * than the Winamp windows (Webamp would re-stack them); the renderer then
+   * re-fits it.
+   */
+  setScale(scale: number): void {
+    const old = this.zoom
+    if (old === scale) return
+    const b = this.win.getBounds()
+    const f = scale / old
+    this.win.setBounds({ ...b, width: Math.round(b.width * f), height: Math.round(b.height * f) })
+    this.win.webContents.setZoomFactor(scale)
   }
 
   /**
@@ -140,7 +174,12 @@ export class PlayerWindow {
 
   private updateClickThrough(): void {
     if (this.win.isDestroyed() || !this.win.isVisible()) return
-    const ignore = !hitTest(screen.getCursorScreenPoint(), this.win.getBounds(), this.hitRects)
+    const ignore = !hitTest(
+      screen.getCursorScreenPoint(),
+      this.win.getBounds(),
+      this.hitRects,
+      this.zoom
+    )
     if (ignore === this.ignoring) return
     this.ignoring = ignore
     // forward: keep hover effects working while clicks pass through.
@@ -172,9 +211,10 @@ export class PlayerWindow {
   }
 }
 
-/** True when the cursor (screen coordinates) is over one of the window-relative rects. */
-export function hitTest(cursor: Point, bounds: Rectangle, rects: Rectangle[]): boolean {
-  const x = cursor.x - bounds.x
-  const y = cursor.y - bounds.y
+/** True when the cursor (screen points) is over one of the window-relative rects (CSS px). */
+export function hitTest(cursor: Point, bounds: Rectangle, rects: Rectangle[], zoom = 1): boolean {
+  // Rects are in CSS pixels; the cursor and bounds in screen points.
+  const x = (cursor.x - bounds.x) / zoom
+  const y = (cursor.y - bounds.y) / zoom
   return rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
 }

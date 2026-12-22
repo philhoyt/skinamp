@@ -31,6 +31,7 @@ export interface PersistedPlayerState {
   index: number
   windows?: Record<string, SavedWindow>
   library?: SavedLibraryWindow
+  albumArt?: SavedLibraryWindow
 }
 
 export interface PlayerInit {

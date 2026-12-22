@@ -31,6 +31,15 @@ const DEFAULT_LAYOUT = {
   }
 }
 
+/** 256x256 art inside the gen frame (11 + 8 px sides, 20 + 14 px top and bottom). */
+export const DEFAULT_ALBUM_ART: SavedLibraryWindow = {
+  x: 275,
+  y: 348,
+  width: 275,
+  height: 290,
+  open: false
+}
+
 export const DEFAULT_LIBRARY: SavedLibraryWindow = {
   x: 275,
   y: 0,
@@ -44,11 +53,14 @@ export interface PlayerController {
   layout: WindowLayout
   nowPlaying: Store<NowPlaying>
   library: Store<SavedLibraryWindow>
+  albumArt: Store<SavedLibraryWindow>
+  /** DOM id of the focused library-side window (Media Library, Album Art), or null. */
+  focused: Store<string | null>
   genex: Store<GenExColors | null>
   play(songs: Song[], startIndex?: number): void
   enqueue(songs: Song[]): void
-  /** Mark the Media Library as the focused window (deselects Webamp's windows). */
-  focusLibrary(): void
+  /** Play when paused or stopped, pause when playing. */
+  playPause(): void
 }
 
 export async function startPlayer(container: HTMLElement): Promise<PlayerController> {
@@ -90,8 +102,40 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   const genex = new Store<GenExColors | null>(webamp.store.getState().display.skinGenExColors)
   webamp.store.subscribe(() => genex.set(webamp.store.getState().display.skinGenExColors))
 
-  const layout = new WindowLayout(webamp, library)
-  addLibraryMenuItem(library)
+  const albumArt = new Store<SavedLibraryWindow>(init.state.albumArt ?? DEFAULT_ALBUM_ART)
+  // First open: dock it under the Winamp window stack (measured then, since
+  // Webamp's stored positions are not final until the window is fitted).
+  let artPlaced = !!init.state.albumArt
+  albumArt.subscribe(() => {
+    if (artPlaced || !albumArt.get().open) return
+    artPlaced = true
+    const rects = [...document.querySelectorAll('#webamp .window')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+    const m = document.getElementById('main-window')?.getBoundingClientRect()
+    if (!m || !rects.length) return
+    const bottom = Math.max(...rects.filter((r) => r.left === m.left).map((r) => r.bottom))
+    albumArt.set((w) => ({ ...w, x: Math.round(m.left), y: Math.round(bottom) }))
+  })
+
+  // Window focus, like Winamp: the clicked window is selected and drawn on top.
+  const focused = new Store<string | null>(null)
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      const id = (e.target as Element | null)?.closest?.('.sk-window')?.id ?? null
+      if (id === null && !(e.target as Element | null)?.closest?.('#webamp .window')) return
+      focused.set(id)
+      if (id) dispatch({ type: 'SET_FOCUSED_WINDOW', window: null })
+    },
+    true
+  )
+
+  const layout = new WindowLayout(webamp, [library, albumArt])
+  addWindowMenuItems([
+    { label: 'Media Library', store: library },
+    { label: 'Album Art', store: albumArt }
+  ])
 
   // Closing Webamp hides the window instead of destroying the player.
   webamp.onWillClose((cancel) => {
@@ -113,6 +157,10 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     if (song) tracker.start(song.id, song.duration)
     report({ song, status: webamp.getMediaStatus() as PlaybackStatus })
   })
+
+  // A restored queue loads its track without a track-change event; show it anyway.
+  const restored = init.state.queue[init.state.index]
+  if (restored) nowPlaying.set((np) => ({ ...np, song: restored }))
 
   setInterval(() => {
     const status = (webamp.getMediaStatus() ?? 'STOPPED') as PlaybackStatus
@@ -146,7 +194,8 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
         index,
         volume: state.media.volume,
         windows: snapshotWindows(webamp),
-        library: library.get()
+        library: library.get(),
+        albumArt: albumArt.get()
       }
       const key = JSON.stringify(payload)
       if (key === lastPersisted) return
@@ -156,12 +205,15 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   }
   webamp.store.subscribe(persist)
   library.subscribe(persist)
+  albumArt.subscribe(persist)
 
   const controller: PlayerController = {
     webamp,
     layout,
     nowPlaying,
     library,
+    albumArt,
+    focused,
     genex,
     play(songs, startIndex = 0) {
       if (!songs.length) return
@@ -173,8 +225,8 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
       songs.forEach((s) => songsById.set(s.id, s))
       webamp.appendTracks(songs.map(songToTrack))
     },
-    focusLibrary() {
-      dispatch({ type: 'SET_FOCUSED_WINDOW', window: null })
+    playPause() {
+      transport(webamp, 'playPause')
     }
   }
 
@@ -207,21 +259,25 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
 }
 
 /**
- * Winamp lists the Media Library with the other windows in its main menu.
- * Webamp's menu has no extension point, so add the item when the menu opens.
+ * Winamp lists its extra windows with the others in its main menu. Webamp's
+ * menu has no extension point, so add the items when the menu opens.
  */
-function addLibraryMenuItem(library: Store<SavedLibraryWindow>): void {
+function addWindowMenuItems(items: { label: string; store: Store<SavedLibraryWindow> }[]): void {
   new MutationObserver(() => {
     for (const menu of document.querySelectorAll('#webamp-context-menu ul.context-menu')) {
-      if (menu.querySelector(':scope > li[data-ml]')) continue
+      if (menu.querySelector(':scope > li[data-sk]')) continue
       const milkdrop = [...menu.children].find((li) => li.textContent === 'Milkdrop')
       if (!milkdrop) continue
-      const item = document.createElement('li')
-      item.dataset.ml = ''
-      item.textContent = 'Media Library'
-      if (library.get().open) item.classList.add('checked')
-      item.addEventListener('click', () => library.set((l) => ({ ...l, open: !l.open })))
-      milkdrop.after(item)
+      let after: Element = milkdrop
+      for (const { label, store } of items) {
+        const li = document.createElement('li')
+        li.dataset.sk = ''
+        li.textContent = label
+        if (store.get().open) li.classList.add('checked')
+        li.addEventListener('click', () => store.set((w) => ({ ...w, open: !w.open })))
+        after.after(li)
+        after = li
+      }
     }
   }).observe(document.body, { childList: true, subtree: true })
 }

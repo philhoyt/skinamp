@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { useFrameZoom } from './GenFrame'
 import { FOCUS_CLASS, moveFocus, navigate, pageSize, useTypeAhead } from './keys'
 
 export interface Column<T> {
@@ -70,6 +71,7 @@ export function ListView<T>({
   /** The row the keyboard is on; Shift+arrows select from `anchor` to here. */
   const [cursor, setCursor] = useState(-1)
   const typeAhead = useTypeAhead()
+  const zoom = useFrameZoom()
   const [widths, setWidths] = useState<Record<string, number>>(() => loadWidths(storageKey))
 
   const sorted = useMemo(() => {
@@ -179,10 +181,15 @@ export function ListView<T>({
     e.preventDefault()
     e.stopPropagation()
     const startX = e.clientX
-    const startW = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().width
+    // getBoundingClientRect and clientX are page px; column widths are in the list's own px.
+    const startW =
+      (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().width / zoom
     let latest = widths
     const move = (ev: MouseEvent): void => {
-      latest = { ...latest, [key]: Math.max(MIN_COL, Math.round(startW + ev.clientX - startX)) }
+      latest = {
+        ...latest,
+        [key]: Math.max(MIN_COL, Math.round(startW + (ev.clientX - startX) / zoom))
+      }
       setWidths(latest)
     }
     const up = (): void => {

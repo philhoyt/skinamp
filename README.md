@@ -64,3 +64,9 @@ renderer/player
 - Modern Winamp 3/5 skins (`.wal`) are not supported. Classic `.wsz` only.
 - While you drag the EQ, playlist, or library, the app window briefly covers the current display.
 - Skins picked from Webamp's own "Load Skin…" file option are not remembered. Import them in Media Library › Skins instead.
+
+## Display size and Album Art
+
+- **View → 1× / 1.5× / 2× Size** (Cmd/Ctrl `+`, `-`, `0`) or Preferences → Display scales the Winamp windows. The Media Library stays at normal size.
+- **Album Art**: open it from Winamp's main menu (next to Media Library). It shows the current track's cover, scales with the player, and snaps to the other windows.
+- **Space** in the library plays or pauses.

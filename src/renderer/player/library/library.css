@@ -1,14 +1,14 @@
 /* Winamp Media Library. The frame comes from Webamp's skin CSS (#webamp .gen-window ...);
    everything inside uses the skin's genex.bmp colors via --gx-* variables. */
 
+/* No z-index here, so each window's own z-index stacks against Webamp's windows. */
 #ml-host {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 5;
 }
 
-#webamp #ml-window {
+#webamp .sk-window {
   position: absolute;
   top: 0;
   left: 0;
@@ -18,27 +18,30 @@
   user-select: none;
   -webkit-user-select: none;
 }
+#webamp .sk-window > .gen-window {
+  transform-origin: 0 0;
+}
 
-#webamp #ml-window .gen-top-right,
-#webamp #ml-window .gen-bottom {
+#webamp .sk-window .gen-top-right,
+#webamp .sk-window .gen-bottom {
   position: relative;
 }
 
 /* Keep the frame bars at full height: without these, tall content made the
    flex layout squash .gen-bottom to 0px, leaving a gap between its end caps. */
-#webamp #ml-window .gen-top,
-#webamp #ml-window .gen-bottom {
+#webamp .sk-window .gen-top,
+#webamp .sk-window .gen-bottom {
   flex-shrink: 0;
 }
-#webamp #ml-window .gen-middle {
+#webamp .sk-window .gen-middle {
   min-height: 0;
 }
 
-#webamp #ml-window .gen-top {
+#webamp .sk-window .gen-top {
   cursor: default;
 }
 
-#ml-window .ml-resize {
+.sk-window .sk-resize {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -472,4 +475,35 @@
 #ml-window .ml-tree:focus .ml-tree-item.selected {
   outline: 1px dotted var(--gx-item-background);
   outline-offset: -2px;
+}
+
+/* Keep skin bitmaps sharp when the UI is scaled up. */
+#webamp {
+  image-rendering: pixelated;
+}
+#ml-window select {
+  font: inherit;
+  color: var(--gx-item-foreground);
+  background: var(--gx-item-background);
+  border: 1px solid var(--gx-divider);
+}
+
+/* ----- Album Art ----- */
+
+#art-window .art-content {
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+#art-window .art-content img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+#art-window .art-empty {
+  color: var(--gx-item-foreground);
+  opacity: 0.7;
 }

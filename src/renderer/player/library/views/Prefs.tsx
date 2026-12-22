@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { SkinInfo } from '@shared/ipc'
+import { UI_SCALES, type SkinInfo } from '@shared/ipc'
 import { errorMessage } from '../api'
 import { useLibrary } from '../context'
 import { ListView } from '../ListView'
@@ -126,6 +126,21 @@ export function PrefsView(): ReactNode {
         />
         Always on top
       </label>
+      <div className="ml-form-title">Display</div>
+      <label className="inline">
+        Size
+        <select
+          value={settings.uiScale}
+          onChange={(e) => void updateSettings({ uiScale: Number(e.target.value) })}
+        >
+          {UI_SCALES.map((z) => (
+            <option key={z} value={z}>
+              {z}×
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="ml-hint">Also in the View menu: Cmd/Ctrl + and Cmd/Ctrl −.</div>
       <div className="ml-form-title">Offline cache</div>
       <label className="inline">
         Maximum size (GB)

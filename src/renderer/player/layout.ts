@@ -16,7 +16,7 @@ interface WebampLike {
 
 const bridge = window.skinamp
 /** Elements that are visible Winamp windows; the native window hugs their union. */
-const WINDOW_SELECTOR = '#webamp .window, #ml-window'
+const WINDOW_SELECTOR = '#webamp .window, .sk-window'
 const MENU_SELECTOR = '#webamp-context-menu .context-menu'
 const RESIZE_SELECTOR = '#playlist-resize-target, #gen-resize-target'
 
@@ -42,11 +42,11 @@ export class WindowLayout {
 
   constructor(
     private readonly webamp: WebampLike,
-    private readonly library: Store<SavedLibraryWindow>
+    private readonly frames: Store<SavedLibraryWindow>[]
   ) {
     this.dispatch = webamp.store.dispatch as Dispatch
     webamp.store.subscribe(() => this.scheduleFit())
-    library.subscribe(() => this.scheduleFit())
+    for (const f of frames) f.subscribe(() => this.scheduleFit())
     document.addEventListener('mousedown', (e) => this.onMouseDown(e), true)
     window.addEventListener('mouseup', () => this.onMouseUp(), true)
     window.addEventListener('blur', () => this.onMouseUp())
@@ -54,7 +54,8 @@ export class WindowLayout {
       childList: true,
       subtree: true
     })
-    window.addEventListener('resize', () => requestAnimationFrame(() => this.sendHitRects()))
+    // Also fires when the UI scale changes: re-fit at the new zoom.
+    window.addEventListener('resize', () => this.scheduleFit())
   }
 
   /** Called once after the first render: size the window, then show it. */
@@ -143,7 +144,7 @@ export class WindowLayout {
       positions[id] = { x: w.position.x + dx, y: w.position.y + dy }
     }
     this.dispatch({ type: 'UPDATE_WINDOW_POSITIONS', positions, absolute: true })
-    this.library.set((l) => ({ ...l, x: l.x + dx, y: l.y + dy }))
+    for (const f of this.frames) f.set((w) => ({ ...w, x: w.x + dx, y: w.y + dy }))
   }
 
   // ---------- dragging ----------

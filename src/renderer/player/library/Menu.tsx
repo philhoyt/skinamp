@@ -33,9 +33,12 @@ export function useMenu(): OpenMenu {
  */
 export function MenuProvider({
   bounds,
+  zoom = 1,
   children
 }: {
   bounds: () => DOMRect | null
+  /** Zoom of the menu relative to the page; positions stay in page px. */
+  zoom?: number
   children: ReactNode
 }): ReactNode {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -69,13 +72,16 @@ export function MenuProvider({
       {menu &&
         createPortal(
           // Outside #ml-window: its transform would break position: fixed.
-          <MenuList
-            items={menu.items}
-            x={menu.x}
-            y={menu.y}
-            bounds={bounds}
-            onDone={() => setMenu(null)}
-          />,
+          <div className="ml-menu-layer" style={{ zoom }}>
+            <MenuList
+              items={menu.items}
+              x={menu.x}
+              y={menu.y}
+              zoom={zoom}
+              bounds={bounds}
+              onDone={() => setMenu(null)}
+            />
+          </div>,
           document.getElementById('ml-host') ?? document.body
         )}
     </MenuCtx.Provider>
@@ -86,12 +92,14 @@ function MenuList({
   items,
   x,
   y,
+  zoom,
   bounds,
   onDone
 }: {
   items: MenuItem[]
   x: number
   y: number
+  zoom: number
   bounds: () => DOMRect | null
   onDone: () => void
 }): ReactNode {
@@ -114,7 +122,12 @@ function MenuList({
 
   return (
     <>
-      <ul className="ml-menu" ref={ref} style={{ left: pos.x, top: pos.y }} role="menu">
+      <ul
+        className="ml-menu"
+        ref={ref}
+        style={{ left: pos.x / zoom, top: pos.y / zoom }}
+        role="menu"
+      >
         {items.map((item, i) =>
           item.separator ? (
             <li key={i} className="hr" role="separator">
@@ -151,6 +164,7 @@ function MenuList({
           items={items[sub.index]!.submenu!}
           x={sub.x}
           y={sub.y}
+          zoom={zoom}
           bounds={bounds}
           onDone={onDone}
         />

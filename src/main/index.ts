@@ -19,9 +19,10 @@ import {
   type NowPlaying,
   type PlayerCommand,
   type SessionInfo,
-  type Settings
+  type Settings,
+  UI_SCALES
 } from '@shared/ipc'
-import type { PersistedPlayerState } from '@shared/bridge'
+import type { PersistedPlayerState, PlayerInit } from '@shared/bridge'
 import type { Song } from '@shared/subsonic-types'
 import { DownloadManager } from './cache/downloads'
 import { ScrobbleQueue } from './cache/scrobble-queue'
@@ -92,6 +93,7 @@ function showLibrary(open?: boolean): void {
 function openPlayer(): PlayerWindow {
   const p = new PlayerWindow({
     alwaysOnTop: settings.get().alwaysOnTop,
+    scale: settings.get().uiScale,
     position: settings.get().playerPosition,
     onMoved: (pos) => settings.set({ playerPosition: pos })
   })
@@ -111,8 +113,15 @@ function togglePlayer(): void {
 }
 
 function applySettings(patch: Partial<Settings>): Settings {
+  if (patch.uiScale !== undefined && !(UI_SCALES as readonly number[]).includes(patch.uiScale)) {
+    delete patch.uiScale
+  }
   const next = settings.set(patch)
   if (patch.alwaysOnTop !== undefined) player?.win.setAlwaysOnTop(next.alwaysOnTop)
+  if (patch.uiScale !== undefined) {
+    player?.setScale(next.uiScale)
+    buildAppMenu()
+  }
   if (patch.cacheLimitMB !== undefined) downloads.evict(currentSongIds())
   if (patch.offlineMode === false) void flushScrobbles()
   broadcast('settings:changed', next)
@@ -202,18 +211,25 @@ function registerIpc(): void {
     return fn.apply(client, args)
   })
 
-  handle('player:init', () => ({
+  handle('player:init', () => {
+    // Chromium remembers a zoom level per site and reapplies it on load; set
+    // ours before the renderer builds Webamp so its first layout is at this scale.
+    player?.win.webContents.setZoomFactor(settings.get().uiScale)
+    return initPayload()
+  })
+  const initPayload = (): PlayerInit => ({
     skin: skins.get(settings.get().currentSkin),
     availableSkins: skins.list(),
     volume: settings.get().volume,
     state: playerState.get()
-  }))
+  })
   handle('player:persist', (_e, state: PlayerState & { volume?: number }) => {
     playerState.set({
       queue: state.queue,
       index: state.index,
       windows: state.windows,
-      library: state.library
+      library: state.library,
+      albumArt: state.albumArt
     })
     if (state.volume !== undefined && state.volume !== settings.get().volume) {
       settings.set({ volume: state.volume })
@@ -363,6 +379,12 @@ void app.whenReady().then(() => {
   void flushScrobbles()
 })
 
+function stepScale(dir: 1 | -1): void {
+  const i = UI_SCALES.indexOf(settings.get().uiScale as (typeof UI_SCALES)[number])
+  const next = UI_SCALES[Math.max(0, Math.min(UI_SCALES.length - 1, (i < 0 ? 0 : i) + dir))]!
+  applySettings({ uiScale: next })
+}
+
 function buildAppMenu(): void {
   const isMac = process.platform === 'darwin'
   const template: Electron.MenuItemConstructorOptions[] = [
@@ -402,7 +424,27 @@ function buildAppMenu(): void {
         }
       ]
     },
-    { role: 'viewMenu' },
+    {
+      label: 'View',
+      submenu: [
+        ...UI_SCALES.map((z): Electron.MenuItemConstructorOptions => ({
+          label: `${z}× Size`,
+          type: 'radio',
+          checked: settings.get().uiScale === z,
+          click: () => applySettings({ uiScale: z })
+        })),
+        { type: 'separator' },
+        { label: 'Larger', accelerator: 'CmdOrCtrl+=', click: () => stepScale(1) },
+        { label: 'Smaller', accelerator: 'CmdOrCtrl+-', click: () => stepScale(-1) },
+        {
+          label: 'Actual Size',
+          accelerator: 'CmdOrCtrl+0',
+          click: () => applySettings({ uiScale: 1 })
+        },
+        { type: 'separator' },
+        { role: 'toggleDevTools' }
+      ]
+    },
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

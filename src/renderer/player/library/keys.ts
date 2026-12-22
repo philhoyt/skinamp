@@ -53,7 +53,8 @@ export function useTypeAhead(): (
 ) => number | null {
   const buffer = useRef({ text: '', at: 0 })
   return (e, texts, from) => {
-    if (e.key.length !== 1 || e.metaKey || e.ctrlKey || e.altKey) return null
+    // Space is play/pause, not part of a search.
+    if (e.key.length !== 1 || e.key === ' ' || e.metaKey || e.ctrlKey || e.altKey) return null
     const now = Date.now()
     const b = buffer.current
     b.text = now - b.at > 800 ? e.key : b.text + e.key
