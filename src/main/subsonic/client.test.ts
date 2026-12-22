@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { SubsonicApiError, SubsonicClient, authParams, normalizeServerUrl } from './client'
+import {
+  REQUEST_TIMEOUT_MS,
+  SubsonicApiError,
+  SubsonicClient,
+  authParams,
+  normalizeServerUrl
+} from './client'
 
 const creds = { serverUrl: 'music.example.com/', username: 'alice', password: 'sesame' }
 
@@ -29,6 +35,26 @@ describe('normalizeServerUrl', () => {
 })
 
 describe('SubsonicClient', () => {
+  it('fails with a clear message when the server never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      // A fetch that only settles when its signal aborts, like a stalled server.
+      const f = vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_, reject) =>
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+          )
+      )
+      const c = new SubsonicClient(creds, f as unknown as typeof fetch)
+      const p = c.getPlaylists()
+      const check = expect(p).rejects.toThrow(/Couldn't reach Navidrome/)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 10)
+      await check
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('unwraps successful responses', async () => {
     const f = mockFetch({
       'subsonic-response': {

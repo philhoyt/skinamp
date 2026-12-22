@@ -1,3 +1,4 @@
+import type { ApiMethod } from '@shared/ipc'
 import type {
   Album,
   AlbumListType,
@@ -12,7 +13,26 @@ import type {
   Starred2
 } from '@shared/subsonic-types'
 
-const call = window.skinamp.api.call
+/** Longer than the main process's own 15 s server timeout, so its message wins. */
+const CALL_TIMEOUT_MS = 20_000
+
+/**
+ * Calls into the main process. The timeout also catches a main process that is
+ * stuck (for example, behind a macOS keychain prompt), so a view never shows
+ * Loading forever.
+ */
+function call<T>(method: ApiMethod, ...args: unknown[]): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("Couldn't reach Navidrome: the request timed out")),
+      CALL_TIMEOUT_MS
+    )
+  })
+  return Promise.race([window.skinamp.api.call<T>(method, ...args), timeout]).finally(() =>
+    clearTimeout(timer)
+  )
+}
 
 /** Typed wrappers over the Subsonic client running in the main process. */
 export const api = {

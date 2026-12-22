@@ -26,6 +26,9 @@ export interface ServerCredentials {
 type Param = string | number | boolean | undefined | Array<string | number>
 export type Params = Record<string, Param>
 
+/** How long a single API request may take before it fails. */
+export const REQUEST_TIMEOUT_MS = 15_000
+
 export class SubsonicApiError extends Error {
   constructor(
     message: string,
@@ -76,9 +79,26 @@ export class SubsonicClient {
   }
 
   async request<T = Record<string, unknown>>(endpoint: string, params: Params = {}): Promise<T> {
-    const res = await this.fetchImpl(this.buildUrl(endpoint, params))
-    if (!res.ok) throw new SubsonicApiError(`HTTP ${res.status} from ${endpoint}`, res.status)
-    const body = (await res.json()) as SubsonicEnvelope
+    // The timeout covers reading the body too: a server can stall mid-response.
+    const abort = new AbortController()
+    const { signal } = abort
+    const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS)
+    let body: SubsonicEnvelope
+    try {
+      const res = await this.fetchImpl(this.buildUrl(endpoint, params), { signal })
+      if (!res.ok) throw new SubsonicApiError(`HTTP ${res.status} from ${endpoint}`, res.status)
+      body = (await res.json()) as SubsonicEnvelope
+    } catch (err) {
+      if (signal.aborted) {
+        throw new SubsonicApiError(
+          `Couldn't reach Navidrome: no answer after ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+          -1
+        )
+      }
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
     const inner = body['subsonic-response']
     if (!inner) throw new SubsonicApiError('Not a Subsonic server response', -1)
     if (inner.status !== 'ok') {
