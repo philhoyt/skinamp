@@ -1,7 +1,7 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import type { SavedLibraryWindow } from '@shared/bridge'
 import { useStore, type Store } from '../store'
-import { rectToBox, snapBox } from '../snap'
+import { rectToBox, snapBox, snapEdges, type Box } from '../snap'
 import type { GenExColors, PlayerController } from '../webamp-host'
 
 /** gen.bmp frame thickness: what a window adds around its content area. */
@@ -182,23 +182,50 @@ function startResize(
   if (e.button !== 0) return
   e.preventDefault()
   e.stopPropagation()
+  const self = (e.currentTarget as HTMLElement).closest('.sk-window')
   const { clientX, clientY } = e
   void player.layout.expand().then((off) => {
-    if (!player.layout.isMouseDown) return
+    if (!player.layout.isMouseDown || !self) return
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
+    const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
+      .filter((el) => el !== self)
+      .map((el) => rectToBox(el.getBoundingClientRect()))
+      .filter((r) => r.width > 0)
+    const screen = { width: window.innerWidth, height: window.innerHeight }
+    // Page px for a stored (1x) size, and back.
+    const box = (width: number, height: number): Box => ({
+      x: start.x,
+      y: start.y,
+      width: width * zoom,
+      height: height * zoom
+    })
     const move = (ev: MouseEvent): void => {
       // Mouse deltas are page px; stored sizes are 1x.
       const dx = (ev.clientX - start.mx) / zoom
       const dy = (ev.clientY - start.my) / zoom
       if (square) {
         // Follow whichever edge the mouse pulled further, keeping the picture square.
-        const side = Math.max(start.width + dx, start.width + dy)
-        const width = Math.max(min.width, Math.round(side))
+        let width = Math.max(start.width + dx, start.width + dy)
+        const edges = snapEdges(box(width, squareHeight(width)), others, screen)
+        // Either edge may snap; take the one that moves the window least.
+        const fromRight = edges.right === undefined ? undefined : (edges.right - start.x) / zoom
+        const fromBottom =
+          edges.bottom === undefined ? undefined : (edges.bottom - start.y) / zoom - squareHeight(0)
+        const options = [fromRight, fromBottom].filter((v): v is number => v !== undefined)
+        if (options.length) {
+          width = options.reduce((a, b) => (Math.abs(a - width) <= Math.abs(b - width) ? a : b))
+        }
+        width = Math.max(min.width, Math.round(width))
         store.set((w) => ({ ...w, width, height: squareHeight(width) }))
         return
       }
-      const width = Math.max(min.width, Math.round(start.width + dx))
-      const height = Math.max(min.height, Math.round(start.height + dy))
+      let width = start.width + dx
+      let height = start.height + dy
+      const edges = snapEdges(box(width, height), others, screen)
+      if (edges.right !== undefined) width = (edges.right - start.x) / zoom
+      if (edges.bottom !== undefined) height = (edges.bottom - start.y) / zoom
+      width = Math.max(min.width, Math.round(width))
+      height = Math.max(min.height, Math.round(height))
       store.set((w) => ({ ...w, width, height }))
     }
     const up = (): void => {

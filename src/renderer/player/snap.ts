@@ -68,6 +68,40 @@ export function snapBox(a: Box, others: Box[], bounds?: { width: number; height:
   return { ...a, x: x ?? a.x, y: y ?? a.y }
 }
 
+/**
+ * Resizing from the bottom-right corner: where the right and bottom edges snap
+ * to, each undefined when nothing is within reach. Edges catch on the other
+ * windows' edge lines (dock beside or line up with them) and on the screen.
+ */
+export function snapEdges(
+  a: Box,
+  others: Box[],
+  bounds?: { width: number; height: number }
+): { right?: number; bottom?: number } {
+  const right = a.x + a.width
+  const bottom = a.y + a.height
+  const xs: number[] = []
+  const ys: number[] = []
+  for (const o of others) {
+    if (overlapY(a, o)) xs.push(o.x, o.x + o.width)
+    if (overlapX(a, o)) ys.push(o.y, o.y + o.height)
+  }
+  if (bounds) {
+    xs.push(bounds.width)
+    ys.push(bounds.height)
+  }
+  return { right: closest(right, xs), bottom: closest(bottom, ys) }
+}
+
+/** The candidate nearest to v within SNAP, if any. */
+function closest(v: number, candidates: number[]): number | undefined {
+  let best: number | undefined
+  for (const c of candidates) {
+    if (near(v, c) && (best === undefined || Math.abs(v - c) < Math.abs(v - best))) best = c
+  }
+  return best
+}
+
 export function rectToBox(r: DOMRect): Box {
   return { x: r.left, y: r.top, width: r.width, height: r.height }
 }
