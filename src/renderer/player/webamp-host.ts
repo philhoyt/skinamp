@@ -1,4 +1,5 @@
 import { replayGainFactor } from '@shared/replaygain'
+import { installGapless, nextUrl } from './gapless'
 import Webamp from 'webamp/butterchurn'
 import {
   songIdFromUrl,
@@ -208,6 +209,30 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   }
 
   const replayGain = installReplayGain(webamp)
+
+  // Gapless: keep the engine told which track follows the current one.
+  const gapless = installGapless((webamp as unknown as { media?: unknown }).media, (leadMs) =>
+    bridge.log(
+      'player',
+      `gapless hand-over: next track was started ${Math.round(leadMs)} ms before Webamp asked for it`
+    )
+  )
+  if (gapless) {
+    const tellNext = (): void => {
+      const state = webamp.store.getState()
+      gapless.setNext(
+        nextUrl({
+          trackOrder: state.playlist.trackOrder,
+          currentTrack: state.playlist.currentTrack,
+          shuffle: state.media.shuffle,
+          repeat: state.media.repeat,
+          urlOf: (id) => state.tracks[id]?.url
+        })
+      )
+    }
+    tellNext()
+    webamp.store.subscribe(tellNext)
+  } else void bridge.log('player', 'gapless unavailable: unexpected Webamp audio source')
   let replayGainMode = (await bridge.settings.get()).replayGain
   const applyReplayGain = (): void =>
     replayGain?.(replayGainFactor(replayGainMode, nowPlaying.get().song?.replayGain))
@@ -217,11 +242,21 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   })
 
   webamp.onTrackDidChange((info) => {
+    const status = webamp.getMediaStatus() as PlaybackStatus
+    // Webamp reports "no track" whenever playback isn't running. A paused or
+    // stopped track is still the current one: keep it for Lyrics and Album Art.
+    if (!info && webamp.store.getState().playlist.currentTrack !== null) {
+      report({ status })
+      return
+    }
     const id = info ? songIdFromUrl(info.url) : null
     const song = id ? (songsById.get(id) ?? null) : null
+    const before = nowPlaying.get()
+    const resumed = before.status === 'PAUSED' && !!song && before.song?.id === song.id
     replayGain?.(replayGainFactor(replayGainMode, song?.replayGain))
-    if (song) tracker.start(song.id, song.duration)
-    report({ song, status: webamp.getMediaStatus() as PlaybackStatus })
+    // Resuming a paused track must not restart its scrobble timer.
+    if (song && !resumed) tracker.start(song.id, song.duration)
+    report({ song, status })
   })
 
   // A restored queue loads its track without a track-change event; show it anyway.
