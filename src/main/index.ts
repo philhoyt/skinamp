@@ -18,8 +18,7 @@ import {
   type NowPlaying,
   type PlayerCommand,
   type SessionInfo,
-  type Settings,
-  type SkinColors
+  type Settings
 } from '@shared/ipc'
 import type { PersistedPlayerState } from '@shared/bridge'
 import type { Song } from '@shared/subsonic-types'
@@ -31,7 +30,7 @@ import { handleNaviProtocol, registerNaviScheme } from './protocol'
 import { SkinLibrary } from './skins'
 import { SubsonicClient, normalizeServerUrl } from './subsonic/client'
 import { AppTray } from './tray'
-import { createLibraryWindow, createPlayerWindow } from './windows'
+import { PlayerWindow } from './windows'
 
 type PlayerState = PersistedPlayerState
 
@@ -53,12 +52,10 @@ const scrobbles = new ScrobbleQueue(join(userData, 'scrobble-queue.json'))
 
 let client: SubsonicClient | null = null
 let downloads: DownloadManager
-let playerWin: BrowserWindow | null = null
-let libraryWin: BrowserWindow | null = null
+let player: PlayerWindow | null = null
 let tray: AppTray | null = null
 let quitting = false
 let nowPlaying: NowPlaying = { song: null, status: 'STOPPED' }
-let skinColors: SkinColors | null = null
 const pendingSkinFiles: string[] = []
 
 // ---------- helpers ----------
@@ -74,47 +71,47 @@ function session(): SessionInfo {
   return { loggedIn: !!client, serverUrl: last.serverUrl, username: last.username }
 }
 
+function playerWindow(): BrowserWindow {
+  if (!player || player.win.isDestroyed()) player = openPlayer()
+  return player.win
+}
+
 function sendToPlayer(cmd: PlayerCommand): void {
-  if (!playerWin || playerWin.isDestroyed()) playerWin = openPlayer()
-  if (!playerWin.isVisible()) playerWin.show()
-  playerWin.webContents.send('player:command', cmd)
+  const win = playerWindow()
+  if (!win.isVisible()) win.show()
+  win.webContents.send('player:command', cmd)
 }
 
-function showLibrary(): void {
-  if (!libraryWin || libraryWin.isDestroyed()) {
-    libraryWin = createLibraryWindow()
-    libraryWin.on('close', (e) => {
-      if (!quitting) {
-        e.preventDefault()
-        libraryWin?.hide()
-      }
-    })
-  } else {
-    libraryWin.show()
-    libraryWin.focus()
-  }
+/** Opens (or with no argument toggles) the Media Library window inside the player. */
+function showLibrary(open?: boolean): void {
+  sendToPlayer({ type: 'library', open })
+  playerWindow().focus()
 }
 
-function openPlayer(): BrowserWindow {
-  const win = createPlayerWindow(settings.get().alwaysOnTop)
-  win.on('close', (e) => {
+function openPlayer(): PlayerWindow {
+  const p = new PlayerWindow({
+    alwaysOnTop: settings.get().alwaysOnTop,
+    position: settings.get().playerPosition,
+    onMoved: (pos) => settings.set({ playerPosition: pos })
+  })
+  p.win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault()
-      win.hide()
+      p.win.hide()
     }
   })
-  return win
+  return p
 }
 
 function togglePlayer(): void {
-  if (!playerWin || playerWin.isDestroyed()) playerWin = openPlayer()
-  else if (playerWin.isVisible()) playerWin.hide()
-  else playerWin.show()
+  const win = playerWindow()
+  if (win.isVisible()) win.hide()
+  else win.show()
 }
 
 function applySettings(patch: Partial<Settings>): Settings {
   const next = settings.set(patch)
-  if (patch.alwaysOnTop !== undefined) playerWin?.setAlwaysOnTop(next.alwaysOnTop)
+  if (patch.alwaysOnTop !== undefined) player?.win.setAlwaysOnTop(next.alwaysOnTop)
   if (patch.cacheLimitMB !== undefined) downloads.evict(currentSongIds())
   if (patch.offlineMode === false) void flushScrobbles()
   broadcast('settings:changed', next)
@@ -204,7 +201,6 @@ function registerIpc(): void {
     return fn.apply(client, args)
   })
 
-  handle('player:command', (_e, cmd: PlayerCommand) => sendToPlayer(cmd))
   handle('player:init', () => ({
     skin: skins.get(settings.get().currentSkin),
     availableSkins: skins.list(),
@@ -212,7 +208,12 @@ function registerIpc(): void {
     state: playerState.get()
   }))
   handle('player:persist', (_e, state: PlayerState & { volume?: number }) => {
-    playerState.set({ queue: state.queue, index: state.index, windows: state.windows })
+    playerState.set({
+      queue: state.queue,
+      index: state.index,
+      windows: state.windows,
+      library: state.library
+    })
     if (state.volume !== undefined && state.volume !== settings.get().volume) {
       settings.set({ volume: state.volume })
     }
@@ -238,18 +239,18 @@ function registerIpc(): void {
       scrobbles.add(id, time)
     }
   })
-  handle('player:skin-colors', (_e, colors: SkinColors) => {
-    skinColors = colors
-    broadcast('skin-colors', colors)
-  })
   handle('player:set-ignore-mouse', (e, ignore: boolean) => {
     BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(ignore, { forward: true })
   })
-  handle('player:hide', () => playerWin?.hide())
-  handle('player:minimize', () => playerWin?.minimize())
-  handle('player:get-state', () => ({ nowPlaying, skinColors }))
-
-  handle('library:show', () => showLibrary())
+  handle('player:hide', () => player?.win.hide())
+  handle('player:minimize', () => player?.win.minimize())
+  handle('player:ready', () => player?.show())
+  handle('player:fit', (_e, dx: number, dy: number, w: number, h: number) =>
+    player?.fit(dx, dy, w, h)
+  )
+  handle('player:expand', () => player?.expand() ?? { x: 0, y: 0 })
+  handle('player:drag-start', () => player?.dragStart())
+  handle('player:drag-end', () => player?.dragEnd())
 
   handle('skins:list', () => skins.list())
   handle('skins:import-dialog', async () => {
@@ -297,7 +298,8 @@ function registerIpc(): void {
 app.on('second-instance', (_e, argv) => {
   const files = skinArgs(argv)
   if (files.length) importSkins(files)
-  showLibrary()
+  playerWindow().show()
+  playerWindow().focus()
 })
 
 // macOS: double-clicking a .wsz file
@@ -318,7 +320,7 @@ app.on('window-all-closed', () => {
   // Stay alive in the tray; quit only from the menu.
 })
 
-app.on('activate', () => showLibrary())
+app.on('activate', () => playerWindow().show())
 
 void app.whenReady().then(() => {
   const saved = credentials.load()
@@ -343,11 +345,10 @@ void app.whenReady().then(() => {
   registerIpc()
   buildAppMenu()
 
-  playerWin = openPlayer()
-  showLibrary()
+  player = openPlayer()
   tray = new AppTray({
     togglePlayer,
-    showLibrary,
+    showLibrary: () => showLibrary(true),
     transport: (action) => sendToPlayer({ type: 'transport', action }),
     setSettings: (patch) => applySettings(patch),
     quit: () => app.quit()
@@ -366,7 +367,7 @@ function buildAppMenu(): void {
     {
       label: 'File',
       submenu: [
-        { label: 'Show Library', accelerator: 'CmdOrCtrl+L', click: showLibrary },
+        { label: 'Media Library', accelerator: 'CmdOrCtrl+L', click: () => showLibrary() },
         { label: 'Show/Hide Player', accelerator: 'CmdOrCtrl+Shift+P', click: togglePlayer },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }

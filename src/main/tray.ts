@@ -47,7 +47,7 @@ export class AppTray {
       { label: 'Stop', click: () => a.transport('stop') },
       { type: 'separator' },
       { label: 'Show/Hide Player', click: a.togglePlayer },
-      { label: 'Library…', click: a.showLibrary },
+      { label: 'Media Library', click: () => a.showLibrary() },
       { type: 'separator' },
       {
         label: 'Always on Top',

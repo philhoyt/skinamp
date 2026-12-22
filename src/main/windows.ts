@@ -1,77 +1,137 @@
 import { join } from 'node:path'
-import { BrowserWindow, screen, shell } from 'electron'
+import { BrowserWindow, screen, shell, type Rectangle } from 'electron'
 
 const isDev = !!process.env['ELECTRON_RENDERER_URL']
+const SNAP = 10
+/** Size used before the renderer measures Webamp; big enough that Webamp never re-stacks windows. */
+const INITIAL = { width: 1200, height: 800 }
 
-function loadPage(win: BrowserWindow, page: 'player' | 'library'): void {
-  if (isDev) void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/${page}.html`)
-  else void win.loadFile(join(__dirname, `../renderer/${page}.html`))
+export interface Point {
+  x: number
+  y: number
 }
 
-const webPreferences = {
-  preload: join(__dirname, '../preload/index.js'),
-  contextIsolation: true,
-  nodeIntegration: false,
-  sandbox: true,
-  backgroundThrottling: false
-}
-
-function denyNavigation(win: BrowserWindow): void {
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
+function onScreen(p: Point): boolean {
+  return screen.getAllDisplays().some(({ workArea: a }) => {
+    return p.x >= a.x - 50 && p.x < a.x + a.width - 50 && p.y >= a.y && p.y < a.y + a.height - 20
   })
-  win.webContents.on('will-navigate', (e) => e.preventDefault())
+}
+
+/** Snaps a rectangle's edges to the work-area edges when within SNAP pixels (Winamp-style). */
+export function snapToArea(r: Rectangle, area: Rectangle): Point {
+  let { x, y } = r
+  if (Math.abs(x - area.x) < SNAP) x = area.x
+  if (Math.abs(x + r.width - (area.x + area.width)) < SNAP) x = area.x + area.width - r.width
+  if (Math.abs(y - area.y) < SNAP) y = area.y
+  if (Math.abs(y + r.height - (area.y + area.height)) < SNAP) y = area.y + area.height - r.height
+  return { x, y }
 }
 
 /**
- * Transparent, frameless window covering the primary display's work area.
- * Webamp draws its windows inside it; empty areas pass clicks through.
+ * The player is one transparent, frameless window sized to exactly cover the
+ * Winamp windows (main, EQ, playlist, Milkdrop, Media Library). The renderer
+ * tells it to fit after every layout change, and to expand to the screen while
+ * the user drags or resizes an individual Winamp window.
  */
-export function createPlayerWindow(alwaysOnTop: boolean): BrowserWindow {
-  const { workArea } = screen.getPrimaryDisplay()
-  const win = new BrowserWindow({
-    ...workArea,
-    title: 'Skinamp',
-    frame: false,
-    transparent: true,
-    hasShadow: false,
-    resizable: false,
-    movable: false,
-    maximizable: false,
-    fullscreenable: false,
-    backgroundColor: '#00000000',
-    alwaysOnTop,
-    show: false,
-    webPreferences
-  })
-  win.setIgnoreMouseEvents(true, { forward: true })
-  denyNavigation(win)
-  loadPage(win, 'player')
-  win.once('ready-to-show', () => win.show())
+export class PlayerWindow {
+  readonly win: BrowserWindow
+  private dragTimer: NodeJS.Timeout | null = null
 
-  // Keep the overlay matched to the work area when displays change.
-  const refit = (): void => {
-    if (!win.isDestroyed()) win.setBounds(screen.getPrimaryDisplay().workArea)
+  constructor(opts: { alwaysOnTop: boolean; position?: Point; onMoved: (p: Point) => void }) {
+    const primary = screen.getPrimaryDisplay().workArea
+    const pos =
+      opts.position && onScreen(opts.position)
+        ? opts.position
+        : { x: primary.x + Math.round((primary.width - 275) / 2), y: primary.y + 80 }
+    this.onMoved = opts.onMoved
+    this.win = new BrowserWindow({
+      ...pos,
+      ...INITIAL,
+      title: 'Winamp',
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      thickFrame: false,
+      backgroundColor: '#00000000',
+      alwaysOnTop: opts.alwaysOnTop,
+      show: false,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    })
+    this.win.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    this.win.webContents.on('will-navigate', (e) => e.preventDefault())
+    if (isDev) void this.win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/player.html`)
+    else void this.win.loadFile(join(__dirname, '../renderer/player.html'))
+    // Fallback in case the renderer never reports ready.
+    setTimeout(() => this.show(), 4000)
   }
-  screen.on('display-metrics-changed', refit)
-  win.on('closed', () => screen.off('display-metrics-changed', refit))
-  return win
-}
 
-export function createLibraryWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 1120,
-    height: 740,
-    minWidth: 760,
-    minHeight: 480,
-    title: 'Skinamp Library',
-    backgroundColor: '#000000',
-    show: false,
-    webPreferences
-  })
-  denyNavigation(win)
-  loadPage(win, 'library')
-  win.once('ready-to-show', () => win.show())
-  return win
+  private readonly onMoved: (p: Point) => void
+  private shown = false
+
+  show(): void {
+    if (this.win.isDestroyed()) return
+    if (!this.shown) {
+      this.shown = true
+      this.win.show()
+    }
+  }
+
+  /** Move the origin by (dx, dy) and set the size: the renderer already shifted its content. */
+  fit(dx: number, dy: number, width: number, height: number): void {
+    const b = this.win.getBounds()
+    const next = {
+      x: Math.round(b.x + dx),
+      y: Math.round(b.y + dy),
+      width: Math.max(1, Math.ceil(width)),
+      height: Math.max(1, Math.ceil(height))
+    }
+    if (next.x === b.x && next.y === b.y && next.width === b.width && next.height === b.height)
+      return
+    this.win.setBounds(next)
+    if (dx || dy) this.onMoved({ x: next.x, y: next.y })
+  }
+
+  /** Grow to the current display's work area; returns how far the old origin sits inside it. */
+  expand(): Point {
+    const b = this.win.getBounds()
+    const area = screen.getDisplayMatching(b).workArea
+    this.win.setBounds(area)
+    return { x: b.x - area.x, y: b.y - area.y }
+  }
+
+  /** Native drag: the window follows the cursor until dragEnd(). Works across displays. */
+  dragStart(): void {
+    this.dragEnd()
+    const start = screen.getCursorScreenPoint()
+    const b = this.win.getBounds()
+    const off = { x: start.x - b.x, y: start.y - b.y }
+    this.dragTimer = setInterval(() => {
+      if (this.win.isDestroyed()) return this.dragEnd()
+      const c = screen.getCursorScreenPoint()
+      const { width, height } = this.win.getBounds()
+      const raw = { x: c.x - off.x, y: c.y - off.y, width, height }
+      const p = snapToArea(raw, screen.getDisplayNearestPoint(c).workArea)
+      this.win.setPosition(Math.round(p.x), Math.round(p.y))
+    }, 8)
+  }
+
+  dragEnd(): void {
+    if (!this.dragTimer) return
+    clearInterval(this.dragTimer)
+    this.dragTimer = null
+    const b = this.win.getBounds()
+    this.onMoved({ x: b.x, y: b.y })
+  }
 }

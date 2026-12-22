@@ -5,15 +5,21 @@ import {
   type PlaybackStatus,
   type PlayerCommand
 } from '@shared/ipc'
-import type { SavedWindow } from '@shared/bridge'
+import type { SavedLibraryWindow, SavedWindow } from '@shared/bridge'
 import { ScrobbleTracker } from '@shared/scrobble'
 import type { Song } from '@shared/subsonic-types'
+import { WindowLayout } from './layout'
+import { Store } from './store'
 import { songToTrack } from './tracks'
 
 type WebampInstance = InstanceType<typeof Webamp>
 const bridge = window.skinamp
 
-/** Default arrangement: main, EQ and playlist stacked, Milkdrop to the right. */
+export type GenExColors = NonNullable<
+  ReturnType<WebampInstance['store']['getState']>['display']['skinGenExColors']
+>
+
+/** Default arrangement: main, EQ and playlist stacked; Milkdrop starts closed. */
 const DEFAULT_LAYOUT = {
   main: { position: { top: 0, left: 0 } },
   equalizer: { position: { top: 116, left: 0 } },
@@ -25,7 +31,27 @@ const DEFAULT_LAYOUT = {
   }
 }
 
-export async function startPlayer(container: HTMLElement): Promise<void> {
+export const DEFAULT_LIBRARY: SavedLibraryWindow = {
+  x: 275,
+  y: 0,
+  width: 550,
+  height: 348,
+  open: true
+}
+
+export interface PlayerController {
+  webamp: WebampInstance
+  layout: WindowLayout
+  nowPlaying: Store<NowPlaying>
+  library: Store<SavedLibraryWindow>
+  genex: Store<GenExColors | null>
+  play(songs: Song[], startIndex?: number): void
+  enqueue(songs: Song[]): void
+  /** Mark the Media Library as the focused window (deselects Webamp's windows). */
+  focusLibrary(): void
+}
+
+export async function startPlayer(container: HTMLElement): Promise<PlayerController> {
   const init = await bridge.player.init()
   const songsById = new Map<string, Song>()
   for (const s of init.state.queue) songsById.set(s.id, s)
@@ -48,16 +74,23 @@ export async function startPlayer(container: HTMLElement): Promise<void> {
       }
     ]
   })
-
-  const remember = (songs: Song[]): void => songs.forEach((s) => songsById.set(s.id, s))
+  const dispatch = webamp.store.dispatch as (a: unknown) => void
 
   await webamp.renderWhenReady(container)
   webamp.setVolume(init.volume)
   restoreWindows(webamp, init.state.windows)
-  if (init.state.queue.length && init.state.index > 0) webamp.setCurrentTrack(init.state.index)
+  if (init.state.queue.length && init.state.index > 0) playIndex(webamp, init.state.index)
 
-  setupClickThrough()
-  setupSkinColors(webamp)
+  // First run: dock the library to the right of the main window.
+  const main = webamp.store.getState().windows.genWindows.main?.position ?? { x: 0, y: 0 }
+  const library = new Store<SavedLibraryWindow>(
+    init.state.library ?? { ...DEFAULT_LIBRARY, x: main.x + 275, y: main.y }
+  )
+  const nowPlaying = new Store<NowPlaying>({ song: null, status: 'STOPPED' })
+  const genex = new Store<GenExColors | null>(webamp.store.getState().display.skinGenExColors)
+  webamp.store.subscribe(() => genex.set(webamp.store.getState().display.skinGenExColors))
+
+  const layout = new WindowLayout(webamp, library)
 
   // Closing Webamp hides the window instead of destroying the player.
   webamp.onWillClose((cancel) => {
@@ -68,28 +101,21 @@ export async function startPlayer(container: HTMLElement): Promise<void> {
 
   // ----- now playing + scrobbling -----
   const tracker = new ScrobbleTracker()
-  let current: Song | null = null
-  let lastStatus: PlaybackStatus = 'STOPPED'
-
-  const report = (): void => {
-    const np: NowPlaying = { song: current, status: lastStatus }
-    void bridge.player.reportNowPlaying(np)
+  const report = (patch: Partial<NowPlaying>): void => {
+    nowPlaying.set((np) => ({ ...np, ...patch }))
+    void bridge.player.reportNowPlaying(nowPlaying.get())
   }
 
   webamp.onTrackDidChange((info) => {
     const id = info ? songIdFromUrl(info.url) : null
-    current = id ? (songsById.get(id) ?? null) : null
-    if (current) tracker.start(current.id, current.duration)
-    lastStatus = webamp.getMediaStatus() as PlaybackStatus
-    report()
+    const song = id ? (songsById.get(id) ?? null) : null
+    if (song) tracker.start(song.id, song.duration)
+    report({ song, status: webamp.getMediaStatus() as PlaybackStatus })
   })
 
   setInterval(() => {
     const status = (webamp.getMediaStatus() ?? 'STOPPED') as PlaybackStatus
-    if (status !== lastStatus) {
-      lastStatus = status
-      report()
-    }
+    if (status !== nowPlaying.get().status) report({ status })
     if (status === 'PLAYING') {
       const done = tracker.tick(1)
       if (done) void bridge.player.scrobble(done, tracker.startedAt)
@@ -114,7 +140,13 @@ export async function startPlayer(container: HTMLElement): Promise<void> {
         0,
         tracks.findIndex((t) => t.id === state.playlist.currentTrack)
       )
-      const payload = { queue, index, volume: state.media.volume, windows: snapshotWindows(webamp) }
+      const payload = {
+        queue,
+        index,
+        volume: state.media.volume,
+        windows: snapshotWindows(webamp),
+        library: library.get()
+      }
       const key = JSON.stringify(payload)
       if (key === lastPersisted) return
       lastPersisted = key
@@ -122,32 +154,64 @@ export async function startPlayer(container: HTMLElement): Promise<void> {
     }, 1000)
   }
   webamp.store.subscribe(persist)
+  library.subscribe(persist)
 
-  // ----- commands from the library / tray / menu -----
+  const controller: PlayerController = {
+    webamp,
+    layout,
+    nowPlaying,
+    library,
+    genex,
+    play(songs, startIndex = 0) {
+      if (!songs.length) return
+      songs.forEach((s) => songsById.set(s.id, s))
+      webamp.setTracksToPlay(songs.map(songToTrack))
+      if (startIndex > 0) playIndex(webamp, startIndex)
+    },
+    enqueue(songs) {
+      songs.forEach((s) => songsById.set(s.id, s))
+      webamp.appendTracks(songs.map(songToTrack))
+    },
+    focusLibrary() {
+      dispatch({ type: 'SET_FOCUSED_WINDOW', window: null })
+    }
+  }
+
+  // ----- commands from the tray / app menu -----
   bridge.player.onCommand((cmd: PlayerCommand) => {
     switch (cmd.type) {
       case 'play':
-        if (!cmd.songs.length) return
-        remember(cmd.songs)
-        webamp.setTracksToPlay(cmd.songs.map(songToTrack))
-        if (cmd.startIndex && cmd.startIndex > 0) webamp.setCurrentTrack(cmd.startIndex)
+        controller.play(cmd.songs, cmd.startIndex)
         return
       case 'enqueue':
-        remember(cmd.songs)
-        webamp.appendTracks(cmd.songs.map(songToTrack))
+        controller.enqueue(cmd.songs)
         return
       case 'setVolume':
         webamp.setVolume(cmd.volume)
         return
       case 'setSkin':
         if (cmd.url) webamp.setSkinFromUrl(cmd.url)
-        else webamp.store.dispatch({ type: 'LOAD_DEFAULT_SKIN' })
+        else dispatch({ type: 'LOAD_DEFAULT_SKIN' })
+        return
+      case 'library':
+        library.set((l) => ({ ...l, open: cmd.open ?? !l.open }))
         return
       case 'transport':
         transport(webamp, cmd.action)
         return
     }
   })
+
+  return controller
+}
+
+/**
+ * Webamp's setCurrentTrack() passes its argument to playTrack(), which expects a
+ * track id rather than a playlist index, so translate here.
+ */
+function playIndex(webamp: WebampInstance, index: number): void {
+  const id = webamp.store.getState().playlist.trackOrder[index]
+  if (id !== undefined) webamp.setCurrentTrack(id)
 }
 
 function transport(webamp: WebampInstance, action: string): void {
@@ -174,44 +238,6 @@ function transport(webamp: WebampInstance, action: string): void {
   }
 }
 
-/**
- * The window is transparent and covers the screen. Clicks over empty space
- * pass through to the desktop; clicks over Webamp windows are captured.
- */
-function setupClickThrough(): void {
-  let ignoring = true
-  const update = (target: EventTarget | null): void => {
-    const el = target as HTMLElement | null
-    const overEmpty =
-      !el || el === document.documentElement || el === document.body || el.id === 'app'
-    if (overEmpty !== ignoring) {
-      ignoring = overEmpty
-      void bridge.player.setIgnoreMouse(overEmpty)
-    }
-  }
-  window.addEventListener('mousemove', (e) => update(e.target), { passive: true })
-  // While a button is held (dragging a Webamp window) never drop the mouse.
-  window.addEventListener('mousedown', () => {
-    if (ignoring) return
-    void bridge.player.setIgnoreMouse(false)
-  })
-  document.addEventListener('mouseleave', () => update(null))
-}
-
-function setupSkinColors(webamp: WebampInstance): void {
-  let last = ''
-  const check = (): void => {
-    const style = webamp.store.getState().display.skinPlaylistStyle
-    if (!style) return
-    const key = JSON.stringify(style)
-    if (key === last) return
-    last = key
-    void bridge.player.reportSkinColors(style)
-  }
-  webamp.store.subscribe(check)
-  void webamp.skinIsLoaded().then(check)
-}
-
 function snapshotWindows(webamp: WebampInstance): Record<string, SavedWindow> {
   const { genWindows } = webamp.store.getState().windows
   const out: Record<string, SavedWindow> = {}
@@ -232,13 +258,9 @@ function restoreWindows(
   saved: Record<string, SavedWindow> | undefined
 ): void {
   if (!saved) return
-  const maxX = window.innerWidth - 50
-  const maxY = window.innerHeight - 20
-  const positions: Record<string, { x: number; y: number }> = {}
-  for (const [id, w] of Object.entries(saved)) {
-    positions[id] = { x: Math.min(Math.max(0, w.x), maxX), y: Math.min(Math.max(0, w.y), maxY) }
-  }
   const dispatch = webamp.store.dispatch as (a: unknown) => void
+  const positions: Record<string, { x: number; y: number }> = {}
+  for (const [id, w] of Object.entries(saved)) positions[id] = { x: w.x, y: w.y }
   dispatch({ type: 'UPDATE_WINDOW_POSITIONS', positions, absolute: true })
   const current = webamp.store.getState().windows.genWindows
   for (const [id, w] of Object.entries(saved)) {

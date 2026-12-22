@@ -6,7 +6,6 @@ import type {
   PlayerCommand,
   SessionInfo,
   Settings,
-  SkinColors,
   SkinInfo
 } from './ipc'
 import type { Song } from './subsonic-types'
@@ -19,10 +18,19 @@ export interface SavedWindow {
   size?: [number, number]
 }
 
+export interface SavedLibraryWindow {
+  x: number
+  y: number
+  width: number
+  height: number
+  open: boolean
+}
+
 export interface PersistedPlayerState {
   queue: Song[]
   index: number
   windows?: Record<string, SavedWindow>
+  library?: SavedLibraryWindow
 }
 
 export interface PlayerInit {
@@ -47,22 +55,23 @@ export interface SkinampBridge {
     call<T>(method: ApiMethod, ...args: unknown[]): Promise<T>
   }
   player: {
-    command(cmd: PlayerCommand): Promise<void>
     onCommand(cb: (cmd: PlayerCommand) => void): Unsubscribe
     init(): Promise<PlayerInit>
+    ready(): Promise<void>
     persist(state: PersistedPlayerState & { volume?: number }): Promise<void>
     reportNowPlaying(np: NowPlaying): Promise<void>
     scrobble(id: string, time: number): Promise<void>
-    reportSkinColors(colors: SkinColors): Promise<void>
     reportDefaultSkin(): Promise<void>
     setIgnoreMouse(ignore: boolean): Promise<void>
     hide(): Promise<void>
     minimize(): Promise<void>
-    getState(): Promise<{ nowPlaying: NowPlaying; skinColors: SkinColors | null }>
-    onNowPlaying(cb: (np: NowPlaying) => void): Unsubscribe
-    onSkinColors(cb: (c: SkinColors) => void): Unsubscribe
+    /** Shrink/move the native window: its origin moves by (dx, dy). */
+    fit(dx: number, dy: number, width: number, height: number): Promise<void>
+    /** Grow to the display's work area; resolves to the old origin's offset inside it. */
+    expand(): Promise<{ x: number; y: number }>
+    dragStart(): Promise<void>
+    dragEnd(): Promise<void>
   }
-  library: { show(): Promise<void> }
   skins: {
     list(): Promise<SkinInfo[]>
     importDialog(): Promise<string[]>

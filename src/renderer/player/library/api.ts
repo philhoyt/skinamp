@@ -47,14 +47,6 @@ export const api = {
   setRating: (id: string, rating: number) => call<void>('setRating', id, rating)
 }
 
-export const player = {
-  play: (songs: Song[], startIndex = 0) =>
-    window.skinamp.player.command({ type: 'play', songs, startIndex }),
-  enqueue: (songs: Song[]) => window.skinamp.player.command({ type: 'enqueue', songs }),
-  transport: (action: 'playPause' | 'next' | 'previous' | 'stop') =>
-    window.skinamp.player.command({ type: 'transport', action })
-}
-
 /** Electron prefixes IPC errors with "Error invoking remote method ...: Error: ". */
 export function errorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)

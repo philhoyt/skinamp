@@ -14,10 +14,7 @@ export default defineConfig({
     plugins: [react()],
     build: {
       rollupOptions: {
-        input: {
-          player: resolve('src/renderer/player.html'),
-          library: resolve('src/renderer/library.html')
-        }
+        input: { player: resolve('src/renderer/player.html') }
       }
     }
   }

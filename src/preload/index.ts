@@ -21,22 +21,21 @@ const bridge: SkinampBridge = {
     call: (method, ...args) => invoke('api:call', method, args)
   },
   player: {
-    command: (cmd) => invoke('player:command', cmd),
     onCommand: (cb) => on('player:command', cb),
     init: () => invoke('player:init'),
+    ready: () => invoke('player:ready'),
     persist: (state) => invoke('player:persist', state),
     reportNowPlaying: (np) => invoke('player:now-playing', np),
     scrobble: (id, time) => invoke('player:scrobble', id, time),
-    reportSkinColors: (c) => invoke('player:skin-colors', c),
     reportDefaultSkin: () => invoke('skins:default-selected'),
     setIgnoreMouse: (ignore) => invoke('player:set-ignore-mouse', ignore),
     hide: () => invoke('player:hide'),
     minimize: () => invoke('player:minimize'),
-    getState: () => invoke('player:get-state'),
-    onNowPlaying: (cb) => on('now-playing', cb),
-    onSkinColors: (cb) => on('skin-colors', cb)
+    fit: (dx, dy, width, height) => invoke('player:fit', dx, dy, width, height),
+    expand: () => invoke('player:expand'),
+    dragStart: () => invoke('player:drag-start'),
+    dragEnd: () => invoke('player:drag-end')
   },
-  library: { show: () => invoke('library:show') },
   skins: {
     list: () => invoke('skins:list'),
     importDialog: () => invoke('skins:import-dialog'),

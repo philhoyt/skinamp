@@ -1,0 +1,24 @@
+import { createRoot } from 'react-dom/client'
+import { LibraryProvider } from './library/context'
+import { MediaLibrary } from './library/MediaLibrary'
+import './library/library.css'
+import { startPlayer } from './webamp-host'
+
+async function main(): Promise<void> {
+  const player = await startPlayer(document.getElementById('app')!)
+  // The Media Library lives inside #webamp so the skin's gen-window CSS applies to it.
+  const host = document.createElement('div')
+  host.id = 'ml-host'
+  document.getElementById('webamp')!.appendChild(host)
+  createRoot(host).render(
+    <LibraryProvider player={player}>
+      <MediaLibrary />
+    </LibraryProvider>
+  )
+  await player.layout.start()
+}
+
+main().catch((err) => {
+  console.error('Player failed to start', err)
+  void window.skinamp.player.ready()
+})

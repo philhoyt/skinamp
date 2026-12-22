@@ -1,0 +1,442 @@
+/* Winamp Media Library. The frame comes from Webamp's skin CSS (#webamp .gen-window ...);
+   everything inside uses the skin's genex.bmp colors via --gx-* variables. */
+
+#ml-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+}
+
+#webamp #ml-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-family: Tahoma, Arial, sans-serif;
+  font-size: 11px;
+  color: var(--gx-window-text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#webamp #ml-window .gen-top-right,
+#webamp #ml-window .gen-bottom {
+  position: relative;
+}
+
+#webamp #ml-window .gen-top {
+  cursor: default;
+}
+
+#ml-window .ml-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+}
+
+#ml-window .ml-content {
+  background: var(--gx-window-background);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#ml-window button {
+  font: inherit;
+  color: var(--gx-list-header-text);
+  background: var(--gx-list-header-background);
+  border: 1px solid;
+  border-color: var(--gx-list-header-frame-top-and-left)
+    var(--gx-list-header-frame-bottom-and-right) var(--gx-list-header-frame-bottom-and-right)
+    var(--gx-list-header-frame-top-and-left);
+  padding: 1px 8px;
+  min-width: 52px;
+  height: 18px;
+  cursor: default;
+}
+#ml-window button:active:not(:disabled) {
+  background: var(--gx-list-header-frame-pressed);
+  border-color: var(--gx-list-header-frame-bottom-and-right)
+    var(--gx-list-header-frame-top-and-left) var(--gx-list-header-frame-top-and-left)
+    var(--gx-list-header-frame-bottom-and-right);
+}
+#ml-window button:disabled {
+  opacity: 0.5;
+}
+
+#ml-window input:not([type='checkbox']) {
+  font: inherit;
+  color: var(--gx-item-foreground);
+  background: var(--gx-item-background);
+  border: 1px solid var(--gx-divider);
+  padding: 1px 3px;
+  height: 18px;
+  box-sizing: border-box;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#ml-window input:focus {
+  border-color: var(--gx-list-header-frame-top-and-left);
+}
+
+/* ----- layout ----- */
+
+#ml-window .ml-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  gap: 3px;
+  padding: 2px 0 0;
+}
+
+#ml-window .ml-tree {
+  width: 140px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: var(--gx-item-background);
+  color: var(--gx-item-foreground);
+  border: 1px solid var(--gx-divider);
+  padding: 2px 0;
+}
+#ml-window .ml-tree-group {
+  padding: 3px 4px 1px;
+  font-weight: bold;
+  display: flex;
+  justify-content: space-between;
+}
+#ml-window .ml-tree-add {
+  padding: 0 4px;
+  cursor: default;
+}
+#ml-window .ml-tree-add:hover {
+  background: var(--gx-list-text-selected-background);
+  color: var(--gx-item-background);
+}
+#ml-window .ml-tree-item {
+  padding: 1px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+#ml-window .ml-tree-item.selected {
+  background: var(--gx-list-text-selected-background);
+  color: var(--gx-item-background);
+}
+#ml-window .ml-tree-note {
+  padding: 6px 4px;
+  opacity: 0.7;
+  font-style: italic;
+}
+
+#ml-window .ml-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#ml-window .ml-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#ml-window .ml-search input {
+  flex: 1;
+}
+
+#ml-window .ml-fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#ml-window .ml-drop {
+  outline: 2px dashed var(--gx-list-text-selected-background);
+}
+
+#ml-window .ml-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#ml-window .ml-split-top {
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+}
+#ml-window .ml-split-bottom {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#ml-window .ml-split-bar {
+  height: 4px;
+  cursor: ns-resize;
+  flex-shrink: 0;
+}
+#ml-window .ml-panes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 3px;
+}
+#ml-window .ml-panes > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ----- list view ----- */
+
+#ml-window .ml-list {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--gx-divider);
+  background: var(--gx-item-background);
+}
+#ml-window .ml-list-head {
+  display: grid;
+  background: var(--gx-list-header-dead-area);
+  flex-shrink: 0;
+}
+#ml-window .ml-col-head {
+  background: var(--gx-list-header-background);
+  color: var(--gx-list-header-text);
+  border: 1px solid;
+  border-color: var(--gx-list-header-frame-top-and-left)
+    var(--gx-list-header-frame-bottom-and-right) var(--gx-list-header-frame-bottom-and-right)
+    var(--gx-list-header-frame-top-and-left);
+  padding: 0 3px;
+  height: 15px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+#ml-window .ml-col-head:active {
+  background: var(--gx-list-header-frame-pressed);
+}
+#ml-window .ml-list-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  color: var(--gx-item-foreground);
+  position: relative;
+}
+#ml-window .ml-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 15px;
+  line-height: 15px;
+  display: grid;
+  cursor: default;
+}
+#ml-window .ml-row.current {
+  color: var(--gx-list-text-highlighted);
+  font-weight: bold;
+}
+/* Many skins give selected text and its background the same color, so selected
+   rows draw their text in the list background color instead. */
+#ml-window .ml-row.selected {
+  background: var(--gx-playlist-selection);
+  color: var(--gx-item-foreground);
+}
+#ml-window .ml-list-body:focus .ml-row.selected {
+  background: var(--gx-list-text-selected-background);
+  color: var(--gx-item-background);
+}
+#ml-window .ml-cell {
+  padding: 0 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ml-window .right {
+  text-align: right;
+}
+#ml-window .center {
+  text-align: center;
+}
+#ml-window .ml-rating span {
+  opacity: 0.25;
+}
+#ml-window .ml-rating span.on {
+  opacity: 1;
+}
+#ml-window .ml-heart.on {
+  color: #ff5a6e;
+}
+#ml-window .ml-empty {
+  padding: 10px;
+  opacity: 0.8;
+  color: var(--gx-item-foreground);
+}
+
+/* ----- footer, info, forms ----- */
+
+#ml-window .ml-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-bottom: 1px;
+}
+#ml-window .ml-buttons {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+#ml-window .ml-buttons.right {
+  justify-content: flex-end;
+}
+#ml-window .ml-status {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ml-window .ml-infobar {
+  padding: 1px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ml-window .ml-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  max-width: 380px;
+}
+#ml-window .ml-form.scroll {
+  overflow-y: auto;
+  max-width: none;
+  flex: 1;
+}
+#ml-window .ml-form .ml-form {
+  padding: 0;
+}
+#ml-window .ml-form-title {
+  font-weight: bold;
+  margin-top: 4px;
+}
+#ml-window .ml-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#ml-window .ml-form label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+#ml-window .ml-form label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+#ml-window .ml-form label.inline input {
+  width: 70px;
+}
+#ml-window .ml-row-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#ml-window .ml-error {
+  color: #ff6b6b;
+}
+#ml-window .ml-hint {
+  opacity: 0.7;
+}
+
+/* ----- dialogs ----- */
+
+#ml-window .ml-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+#ml-window .ml-dialog {
+  background: var(--gx-window-background);
+  border: 1px solid;
+  border-color: var(--gx-list-header-frame-top-and-left)
+    var(--gx-list-header-frame-bottom-and-right) var(--gx-list-header-frame-bottom-and-right)
+    var(--gx-list-header-frame-top-and-left);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 80%;
+}
+
+/* ----- context menu (matches Webamp's own) ----- */
+
+#ml-host .ml-menu {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  background: #fff;
+  color: #000;
+  border: 1px solid #a7a394;
+  box-shadow: 2px 2px 2px rgba(0, 0, 0, 0.3);
+  font-family: Tahoma, Arial, sans-serif;
+  font-size: 11px;
+  min-width: 140px;
+}
+#ml-host .ml-menu li {
+  position: relative;
+  padding: 2px 18px 2px 20px;
+  white-space: nowrap;
+  cursor: default;
+}
+#ml-host .ml-menu li:hover:not(.disabled):not(.hr),
+#ml-host .ml-menu li.open {
+  background: #224eb7;
+  color: #fff;
+}
+#ml-host .ml-menu li.disabled {
+  color: #a7a394;
+}
+#ml-host .ml-menu li.checked::before {
+  content: '✓';
+  position: absolute;
+  left: 6px;
+}
+#ml-host .ml-menu li.parent::after {
+  content: '▸';
+  position: absolute;
+  right: 6px;
+}
+#ml-host .ml-menu li.hr {
+  padding: 2px 0;
+}
+#ml-host .ml-menu li.hr hr {
+  border: none;
+  border-top: 1px solid #a7a394;
+  margin: 0 2px;
+}

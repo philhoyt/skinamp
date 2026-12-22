@@ -32,21 +32,13 @@ export type PlayerCommand =
   | { type: 'transport'; action: TransportAction }
   | { type: 'setSkin'; url: string }
   | { type: 'setVolume'; volume: number }
+  | { type: 'library'; open?: boolean }
 
 export type PlaybackStatus = 'PLAYING' | 'PAUSED' | 'STOPPED'
 
 export interface NowPlaying {
   song: Song | null
   status: PlaybackStatus
-}
-
-/** Colors parsed by Webamp from the skin's pledit.txt, used to theme the library window. */
-export interface SkinColors {
-  normal: string
-  current: string
-  normalbg: string
-  selectedbg: string
-  font: string
 }
 
 export interface SkinInfo {
@@ -76,6 +68,8 @@ export interface Settings {
   cacheLimitMB: number
   currentSkin: string
   volume: number
+  /** Screen position of the player window's top-left corner. */
+  playerPosition?: { x: number; y: number }
 }
 
 export const DEFAULT_SETTINGS: Settings = {
