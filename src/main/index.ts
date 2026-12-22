@@ -296,6 +296,7 @@ function registerIpc(): void {
 // ---------- lifecycle ----------
 
 app.on('second-instance', (_e, argv) => {
+  if (!app.isReady()) return
   const files = skinArgs(argv)
   if (files.length) importSkins(files)
   playerWindow().show()
@@ -320,7 +321,10 @@ app.on('window-all-closed', () => {
   // Stay alive in the tray; quit only from the menu.
 })
 
-app.on('activate', () => playerWindow().show())
+// macOS sends 'activate' while launching, before 'ready'; the window can't exist yet.
+app.on('activate', () => {
+  if (app.isReady()) playerWindow().show()
+})
 
 void app.whenReady().then(() => {
   const saved = credentials.load()
@@ -403,4 +407,10 @@ function buildAppMenu(): void {
     { role: 'windowMenu' }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  app.dock?.setMenu(
+    Menu.buildFromTemplate([
+      { label: 'Media Library', click: () => showLibrary(true) },
+      { label: 'Show/Hide Player', click: togglePlayer }
+    ])
+  )
 }

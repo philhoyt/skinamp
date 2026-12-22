@@ -91,6 +91,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   webamp.store.subscribe(() => genex.set(webamp.store.getState().display.skinGenExColors))
 
   const layout = new WindowLayout(webamp, library)
+  addLibraryMenuItem(library)
 
   // Closing Webamp hides the window instead of destroying the player.
   webamp.onWillClose((cancel) => {
@@ -203,6 +204,26 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   })
 
   return controller
+}
+
+/**
+ * Winamp lists the Media Library with the other windows in its main menu.
+ * Webamp's menu has no extension point, so add the item when the menu opens.
+ */
+function addLibraryMenuItem(library: Store<SavedLibraryWindow>): void {
+  new MutationObserver(() => {
+    for (const menu of document.querySelectorAll('#webamp-context-menu ul.context-menu')) {
+      if (menu.querySelector(':scope > li[data-ml]')) continue
+      const milkdrop = [...menu.children].find((li) => li.textContent === 'Milkdrop')
+      if (!milkdrop) continue
+      const item = document.createElement('li')
+      item.dataset.ml = ''
+      item.textContent = 'Media Library'
+      if (library.get().open) item.classList.add('checked')
+      item.addEventListener('click', () => library.set((l) => ({ ...l, open: !l.open })))
+      milkdrop.after(item)
+    }
+  }).observe(document.body, { childList: true, subtree: true })
 }
 
 /**

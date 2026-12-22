@@ -58,6 +58,8 @@ export class PlayerWindow {
       backgroundColor: '#00000000',
       alwaysOnTop: opts.alwaysOnTop,
       show: false,
+      // macOS: let the first click on an inactive player start a drag or press a button.
+      acceptFirstMouse: true,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         contextIsolation: true,
