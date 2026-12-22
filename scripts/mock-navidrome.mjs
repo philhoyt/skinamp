@@ -369,6 +369,16 @@ createServer((req, res) => {
       })
       return sendBody(res, data)
     }
+    case 'getLyricsBySongId': {
+      // s1 has synced lyrics, s2 plain ones, the rest none.
+      const line = Array.from({ length: 12 }, (_, i) => ({
+        ...(id === 's1' ? { start: i * 2000 } : {}),
+        value: `Line ${i + 1} of the sine wave song`
+      }))
+      const structuredLyrics =
+        id === 's1' || id === 's2' ? [{ lang: 'eng', synced: id === 's1', line }] : []
+      return json(ok({ lyricsList: { structuredLyrics } }))
+    }
     case 'getCoverArt':
       res.writeHead(200, { 'Content-Type': 'image/png' })
       return res.end(png(id === 'al2' ? [200, 60, 40] : [40, 90, 200]))

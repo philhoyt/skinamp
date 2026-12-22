@@ -131,3 +131,16 @@ export interface SubsonicEnvelope {
     [key: string]: unknown
   }
 }
+
+/** OpenSubsonic getLyricsBySongId. `start` is in milliseconds, on synced lyrics only. */
+export interface LyricLine {
+  start?: number
+  value: string
+}
+export interface StructuredLyrics {
+  lang?: string
+  synced: boolean
+  /** Milliseconds to add to every start time. */
+  offset?: number
+  line?: LyricLine[]
+}

@@ -13,6 +13,7 @@ export const API_METHODS = [
   'getSong',
   'search3',
   'getStarred2',
+  'getLyrics',
   'getPlaylists',
   'getPlaylist',
   'createPlaylist',

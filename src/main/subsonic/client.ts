@@ -11,7 +11,8 @@ import type {
   SearchResult3,
   Song,
   Starred2,
-  SubsonicEnvelope
+  SubsonicEnvelope,
+  StructuredLyrics
 } from '@shared/subsonic-types'
 
 export const API_VERSION = '1.16.1'
@@ -184,6 +185,15 @@ export class SubsonicClient {
   async getStarred2(): Promise<Starred2> {
     const r = await this.request<{ starred2?: Starred2 }>('getStarred2')
     return r.starred2 ?? {}
+  }
+
+  /** Lyrics from the server's own tags and .lrc files (OpenSubsonic). */
+  async getLyrics(id: string): Promise<StructuredLyrics[]> {
+    const r = await this.request<{ lyricsList?: { structuredLyrics?: StructuredLyrics[] } }>(
+      'getLyricsBySongId',
+      { id }
+    )
+    return r.lyricsList?.structuredLyrics ?? []
   }
 
   async getPlaylists(): Promise<Playlist[]> {

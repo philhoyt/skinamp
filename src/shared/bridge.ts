@@ -32,6 +32,7 @@ export interface PersistedPlayerState {
   windows?: Record<string, SavedWindow>
   library?: SavedLibraryWindow
   albumArt?: SavedLibraryWindow
+  lyrics?: SavedLibraryWindow
 }
 
 export interface PlayerInit {

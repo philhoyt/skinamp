@@ -42,6 +42,14 @@ export const DEFAULT_ALBUM_ART: SavedLibraryWindow = {
   open: false
 }
 
+export const DEFAULT_LYRICS: SavedLibraryWindow = {
+  x: 550,
+  y: 348,
+  width: 275,
+  height: 290,
+  open: false
+}
+
 export const DEFAULT_LIBRARY: SavedLibraryWindow = {
   x: 275,
   y: 0,
@@ -56,6 +64,10 @@ export interface PlayerController {
   nowPlaying: Store<NowPlaying>
   library: Store<SavedLibraryWindow>
   albumArt: Store<SavedLibraryWindow>
+  lyrics: Store<SavedLibraryWindow>
+  /** Playback position in seconds. */
+  position(): number
+  seek(seconds: number): void
   /** DOM id of the focused library-side window (Media Library, Album Art), or null. */
   focused: Store<string | null>
   genex: Store<GenExColors | null>
@@ -145,6 +157,21 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     albumArt.set((w) => ({ ...w, x: Math.round(m.left), y: Math.round(bottom) }))
   })
 
+  // Lyrics opens beside that spot the first time, so the two don't overlap.
+  const lyrics = new Store<SavedLibraryWindow>(init.state.lyrics ?? DEFAULT_LYRICS)
+  let lyricsPlaced = !!init.state.lyrics
+  lyrics.subscribe(() => {
+    if (lyricsPlaced || !lyrics.get().open) return
+    lyricsPlaced = true
+    const rects = [...document.querySelectorAll('#webamp .window')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+    const m = document.getElementById('main-window')?.getBoundingClientRect()
+    if (!m || !rects.length) return
+    const bottom = Math.max(...rects.filter((r) => r.left === m.left).map((r) => r.bottom))
+    lyrics.set((w) => ({ ...w, x: Math.round(m.left + 275), y: Math.round(bottom) }))
+  })
+
   // Window focus, like Winamp: the clicked window is selected and drawn on top.
   const focused = new Store<string | null>(null)
   document.addEventListener(
@@ -158,11 +185,12 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     true
   )
 
-  const layout = new WindowLayout(webamp, [library, albumArt])
+  const layout = new WindowLayout(webamp, [library, albumArt, lyrics])
   snapToFrames(webamp)
   addWindowMenuItems([
     { label: 'Media Library', store: library },
-    { label: 'Album Art', store: albumArt }
+    { label: 'Album Art', store: albumArt },
+    { label: 'Lyrics', store: lyrics }
   ])
 
   // Closing Webamp hides the window instead of destroying the player.
@@ -234,7 +262,8 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
         volume: state.media.volume,
         windows: snapshotWindows(webamp),
         library: library.get(),
-        albumArt: albumArt.get()
+        albumArt: albumArt.get(),
+        lyrics: lyrics.get()
       }
       const key = JSON.stringify(payload)
       if (key === lastPersisted) return
@@ -245,6 +274,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   webamp.store.subscribe(persist)
   library.subscribe(persist)
   albumArt.subscribe(persist)
+  lyrics.subscribe(persist)
 
   const controller: PlayerController = {
     webamp,
@@ -252,6 +282,9 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     nowPlaying,
     library,
     albumArt,
+    lyrics,
+    position: () => webamp.store.getState().media.timeElapsed ?? 0,
+    seek: (seconds) => webamp.seekToTime(seconds),
     focused,
     genex,
     play(songs, startIndex = 0) {

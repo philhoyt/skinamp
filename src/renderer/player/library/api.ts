@@ -10,7 +10,8 @@ import type {
   PlaylistWithSongs,
   SearchResult3,
   Song,
-  Starred2
+  Starred2,
+  StructuredLyrics
 } from '@shared/subsonic-types'
 
 /** Longer than the main process's own 15 s server timeout, so its message wins. */
@@ -47,6 +48,7 @@ export const api = {
   getRandomSongs: (size = 50, genre?: string) => call<Song[]>('getRandomSongs', size, genre),
   search3: (query: string, count = 30) => call<SearchResult3>('search3', query, count),
   getStarred2: () => call<Starred2>('getStarred2'),
+  getLyrics: (id: string) => call<StructuredLyrics[]>('getLyrics', id),
   getPlaylists: () => call<Playlist[]>('getPlaylists'),
   getPlaylist: (id: string) => call<PlaylistWithSongs>('getPlaylist', id),
   createPlaylist: (name: string, songIds: string[] = []) =>

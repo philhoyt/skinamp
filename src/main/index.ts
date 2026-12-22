@@ -256,7 +256,8 @@ function registerIpc(): void {
       index: state.index,
       windows: state.windows,
       library: state.library,
-      albumArt: state.albumArt
+      albumArt: state.albumArt,
+      lyrics: state.lyrics
     })
     if (state.volume !== undefined && state.volume !== settings.get().volume) {
       settings.set({ volume: state.volume })

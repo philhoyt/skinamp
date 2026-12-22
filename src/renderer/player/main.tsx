@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { LibraryProvider } from './library/context'
 import { AlbumArt } from './library/AlbumArt'
+import { Lyrics } from './library/Lyrics'
 import { MediaLibrary } from './library/MediaLibrary'
 import './library/library.css'
 import { installDiagnostics } from './diagnostics'
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
     <LibraryProvider player={player}>
       <MediaLibrary />
       <AlbumArt player={player} />
+      <Lyrics player={player} />
     </LibraryProvider>
   )
   await player.layout.start()
