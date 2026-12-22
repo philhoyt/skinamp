@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   app,
   BrowserWindow,
+  type Rectangle,
   dialog,
   ipcMain,
   Menu,
@@ -239,9 +240,7 @@ function registerIpc(): void {
       scrobbles.add(id, time)
     }
   })
-  handle('player:set-ignore-mouse', (e, ignore: boolean) => {
-    BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(ignore, { forward: true })
-  })
+  handle('player:hit-rects', (_e, rects: Rectangle[]) => player?.setHitRects(rects))
   handle('player:hide', () => player?.win.hide())
   handle('player:minimize', () => player?.win.minimize())
   handle('player:ready', () => player?.show())

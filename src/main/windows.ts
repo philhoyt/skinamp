@@ -36,6 +36,9 @@ export function snapToArea(r: Rectangle, area: Rectangle): Point {
 export class PlayerWindow {
   readonly win: BrowserWindow
   private dragTimer: NodeJS.Timeout | null = null
+  private hitTimer: NodeJS.Timeout | null = null
+  private hitRects: Rectangle[] = []
+  private ignoring = false
 
   constructor(opts: { alwaysOnTop: boolean; position?: Point; onMoved: (p: Point) => void }) {
     const primary = screen.getPrimaryDisplay().workArea
@@ -77,6 +80,7 @@ export class PlayerWindow {
     else void this.win.loadFile(join(__dirname, '../renderer/player.html'))
     // Fallback in case the renderer never reports ready.
     setTimeout(() => this.show(), 4000)
+    this.startHitTesting()
   }
 
   private readonly onMoved: (p: Point) => void
@@ -113,6 +117,34 @@ export class PlayerWindow {
     return { x: b.x - area.x, y: b.y - area.y }
   }
 
+  /**
+   * Areas of the window (in window coordinates) that belong to Winamp windows.
+   * Everything else is transparent and lets clicks through to what is behind.
+   */
+  setHitRects(rects: Rectangle[]): void {
+    this.hitRects = rects
+    this.updateClickThrough()
+  }
+
+  /**
+   * Polls the cursor instead of relying on forwarded mouse moves: macOS stops
+   * forwarding them while another app is active, which left the player
+   * ignoring the very click meant to activate it.
+   */
+  private startHitTesting(): void {
+    this.hitTimer = setInterval(() => this.updateClickThrough(), 30)
+    this.win.on('closed', () => this.hitTimer && clearInterval(this.hitTimer))
+  }
+
+  private updateClickThrough(): void {
+    if (this.win.isDestroyed() || !this.win.isVisible()) return
+    const ignore = !hitTest(screen.getCursorScreenPoint(), this.win.getBounds(), this.hitRects)
+    if (ignore === this.ignoring) return
+    this.ignoring = ignore
+    // forward: keep hover effects working while clicks pass through.
+    this.win.setIgnoreMouseEvents(ignore, { forward: true })
+  }
+
   /** Native drag: the window follows the cursor until dragEnd(). Works across displays. */
   dragStart(): void {
     this.dragEnd()
@@ -136,4 +168,11 @@ export class PlayerWindow {
     const b = this.win.getBounds()
     this.onMoved({ x: b.x, y: b.y })
   }
+}
+
+/** True when the cursor (screen coordinates) is over one of the window-relative rects. */
+export function hitTest(cursor: Point, bounds: Rectangle, rects: Rectangle[]): boolean {
+  const x = cursor.x - bounds.x
+  const y = cursor.y - bounds.y
+  return rects.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)
 }

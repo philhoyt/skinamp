@@ -35,6 +35,7 @@ export class WindowLayout {
   private mode: Mode = 'fit'
   private offset = { x: 0, y: 0 }
   private fitQueued = false
+  private lastHitRects = ''
   private mouseDown = false
   private readonly synthetic = new WeakSet<Event>()
   private readonly dispatch: Dispatch
@@ -53,7 +54,7 @@ export class WindowLayout {
       childList: true,
       subtree: true
     })
-    this.setupClickThrough()
+    window.addEventListener('resize', () => requestAnimationFrame(() => this.sendHitRects()))
   }
 
   /** Called once after the first render: size the window, then show it. */
@@ -61,6 +62,7 @@ export class WindowLayout {
     await nextFrame()
     this.fitNow()
     await nextFrame()
+    this.sendHitRects()
     await bridge.player.ready()
   }
 
@@ -73,6 +75,7 @@ export class WindowLayout {
     this.shiftAll(off.x, off.y)
     this.offset = off
     this.mode = 'expanded'
+    this.sendHitRects()
     return off
   }
 
@@ -95,6 +98,7 @@ export class WindowLayout {
     requestAnimationFrame(() => {
       this.fitQueued = false
       if (this.mode === 'fit') this.fitNow()
+      requestAnimationFrame(() => this.sendHitRects())
     })
   }
 
@@ -221,21 +225,28 @@ export class WindowLayout {
 
   // ---------- click-through ----------
 
-  /** Transparent gaps between windows let clicks fall through to the desktop. */
-  private setupClickThrough(): void {
-    let ignoring = false
-    const update = (target: EventTarget | null): void => {
-      if (this.mouseDown) return
-      const el = target as HTMLElement | null
-      const overEmpty =
-        !el || el === document.documentElement || el === document.body || el.id === 'app'
-      if (overEmpty !== ignoring) {
-        ignoring = overEmpty
-        void bridge.player.setIgnoreMouse(overEmpty)
-      }
-    }
-    window.addEventListener('mousemove', (e) => update(e.target), { passive: true })
-    document.addEventListener('mouseleave', () => update(null))
+  /**
+   * Tells the main process which parts of the window are Winamp windows so the
+   * transparent gaps between them pass clicks through. While expanded (a drag
+   * or menu is in progress) the whole window takes clicks.
+   */
+  private sendHitRects(): void {
+    const rects =
+      this.mode === 'fit'
+        ? [...document.querySelectorAll<HTMLElement>(`${WINDOW_SELECTOR}, ${MENU_SELECTOR}`)]
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 0 && r.height > 0)
+            .map((r) => ({
+              x: Math.floor(r.left),
+              y: Math.floor(r.top),
+              width: Math.ceil(r.width),
+              height: Math.ceil(r.height)
+            }))
+        : [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }]
+    const key = JSON.stringify(rects)
+    if (key === this.lastHitRects) return
+    this.lastHitRects = key
+    void bridge.player.setHitRects(rects)
   }
 }
 

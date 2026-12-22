@@ -62,7 +62,8 @@ export interface SkinampBridge {
     reportNowPlaying(np: NowPlaying): Promise<void>
     scrobble(id: string, time: number): Promise<void>
     reportDefaultSkin(): Promise<void>
-    setIgnoreMouse(ignore: boolean): Promise<void>
+    /** Window-relative areas covered by Winamp windows; clicks elsewhere pass through. */
+    setHitRects(rects: { x: number; y: number; width: number; height: number }[]): Promise<void>
     hide(): Promise<void>
     minimize(): Promise<void>
     /** Shrink/move the native window: its origin moves by (dx, dy). */
