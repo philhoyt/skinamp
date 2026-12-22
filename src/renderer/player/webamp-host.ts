@@ -230,6 +230,22 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     }
   }
 
+  // Space plays or pauses from any Winamp window, as it does in the library.
+  // Webamp has no Space hotkey (classic Winamp uses X and C). Keys typed in the
+  // library never get here: it stops them at #ml-host and handles Space itself.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+    const t = e.target
+    if (
+      t instanceof HTMLElement &&
+      (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName))
+    ) {
+      return
+    }
+    e.preventDefault()
+    controller.playPause()
+  })
+
   // ----- commands from the tray / app menu -----
   bridge.player.onCommand((cmd: PlayerCommand) => {
     switch (cmd.type) {
