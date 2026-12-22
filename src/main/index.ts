@@ -15,6 +15,8 @@ import {
 import {
   API_METHODS,
   DEFAULT_SETTINGS,
+  MAX_BITRATES,
+  REPLAY_GAIN_MODES,
   type ApiMethod,
   type LoginRequest,
   type NowPlaying,
@@ -117,6 +119,15 @@ function togglePlayer(): void {
 function applySettings(patch: Partial<Settings>): Settings {
   if (patch.uiScale !== undefined && !(UI_SCALES as readonly number[]).includes(patch.uiScale)) {
     delete patch.uiScale
+  }
+  if (patch.replayGain !== undefined && !REPLAY_GAIN_MODES.includes(patch.replayGain)) {
+    delete patch.replayGain
+  }
+  if (
+    patch.maxBitrate !== undefined &&
+    !(MAX_BITRATES as readonly number[]).includes(patch.maxBitrate)
+  ) {
+    delete patch.maxBitrate
   }
   const next = settings.set(patch)
   if (patch.alwaysOnTop !== undefined) player?.win.setAlwaysOnTop(next.alwaysOnTop)
@@ -379,6 +390,7 @@ void app.whenReady().then(() => {
     downloads,
     skinsDir: join(userData, 'skins'),
     offlineMode: () => settings.get().offlineMode,
+    maxBitrate: () => settings.get().maxBitrate,
     onSkinServed: (file) => {
       if (settings.get().currentSkin !== file) applySettings({ currentSkin: file })
     }

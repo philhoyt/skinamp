@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { UI_SCALES, type SkinInfo } from '@shared/ipc'
+import { MAX_BITRATES, UI_SCALES, type ReplayGainMode, type SkinInfo } from '@shared/ipc'
 import { errorMessage } from '../api'
 import { useLibrary } from '../context'
 import { ListView } from '../ListView'
@@ -141,6 +141,39 @@ export function PrefsView(): ReactNode {
         </select>
       </label>
       <div className="ml-hint">Also in the View menu: Cmd/Ctrl + and Cmd/Ctrl −.</div>
+      <div className="ml-form-title">Playback</div>
+      <label className="inline">
+        ReplayGain
+        <select
+          value={settings.replayGain}
+          onChange={(e) => void updateSettings({ replayGain: e.target.value as ReplayGainMode })}
+        >
+          <option value="off">Off</option>
+          <option value="track">Track</option>
+          <option value="album">Album</option>
+        </select>
+      </label>
+      <div className="ml-hint">
+        Evens out loudness using the tags in your files. Track makes every song equally loud; Album
+        keeps the loudness differences inside an album.
+      </div>
+      <label className="inline">
+        Streaming quality
+        <select
+          value={settings.maxBitrate}
+          onChange={(e) => void updateSettings({ maxBitrate: Number(e.target.value) })}
+        >
+          {MAX_BITRATES.map((kbps) => (
+            <option key={kbps} value={kbps}>
+              {kbps === 0 ? 'Original' : `Up to ${kbps} kbps (MP3)`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="ml-hint">
+        A limit makes Navidrome convert larger files before sending them. It applies from the next
+        track; downloads keep the original file.
+      </div>
       <div className="ml-form-title">Offline cache</div>
       <label className="inline">
         Maximum size (GB)

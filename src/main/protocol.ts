@@ -5,6 +5,7 @@ import { net, protocol } from 'electron'
 import type { DownloadManager } from './cache/downloads'
 import type { SubsonicClient } from './subsonic/client'
 import { errorText, log, tapBody } from './log'
+import { transcodeParams } from '@shared/replaygain'
 import { parseRange } from './range'
 
 export const SCHEME = 'navi'
@@ -80,6 +81,8 @@ export interface ProtocolDeps {
   downloads: DownloadManager
   skinsDir: string
   offlineMode: () => boolean
+  /** Streaming bitrate cap in kbps; 0 for the original file. */
+  maxBitrate: () => number
   /** Called when the player fetches a skin file, i.e. the user switched skins. */
   onSkinServed?: (file: string) => void
 }
@@ -113,7 +116,8 @@ export function handleNaviProtocol(deps: ProtocolDeps): void {
           request.signal?.addEventListener('abort', () => upstream.abort())
           let res: Response
           try {
-            res = await net.fetch(client.buildUrl('stream', { id }), {
+            const params = { id, ...transcodeParams(deps.maxBitrate()) }
+            res = await net.fetch(client.buildUrl('stream', params), {
               headers,
               signal: upstream.signal
             })

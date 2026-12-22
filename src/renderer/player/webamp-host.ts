@@ -1,3 +1,4 @@
+import { replayGainFactor } from '@shared/replaygain'
 import Webamp from 'webamp/butterchurn'
 import {
   songIdFromUrl,
@@ -62,6 +63,31 @@ export interface PlayerController {
   enqueue(songs: Song[]): void
   /** Play when paused or stopped, pause when playing. */
   playPause(): void
+}
+
+/**
+ * Adds a gain stage after Webamp's volume control for ReplayGain, so the volume
+ * slider and EQ preamp keep their own values. Returns a setter for the factor,
+ * or null if this Webamp build has no audio graph we recognise.
+ */
+function installReplayGain(webamp: WebampInstance): ((factor: number) => void) | null {
+  const media = (webamp as unknown as { media?: { _context?: AudioContext; _gainNode?: GainNode } })
+    .media
+  const context = media?._context
+  const volume = media?._gainNode
+  if (!context || !volume) return null
+  const stage = context.createGain()
+  volume.disconnect()
+  volume.connect(stage)
+  stage.connect(context.destination)
+  let current = 1
+  return (factor) => {
+    if (factor === current) return
+    current = factor
+    // A short ramp avoids a click when the factor changes between tracks.
+    stage.gain.setTargetAtTime(factor, context.currentTime, 0.02)
+    void bridge.log('player', `replay gain x${factor.toFixed(2)}`)
+  }
 }
 
 export async function startPlayer(container: HTMLElement): Promise<PlayerController> {
@@ -153,9 +179,19 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     void bridge.player.reportNowPlaying(nowPlaying.get())
   }
 
+  const replayGain = installReplayGain(webamp)
+  let replayGainMode = (await bridge.settings.get()).replayGain
+  const applyReplayGain = (): void =>
+    replayGain?.(replayGainFactor(replayGainMode, nowPlaying.get().song?.replayGain))
+  bridge.settings.onChange((s) => {
+    replayGainMode = s.replayGain
+    applyReplayGain()
+  })
+
   webamp.onTrackDidChange((info) => {
     const id = info ? songIdFromUrl(info.url) : null
     const song = id ? (songsById.get(id) ?? null) : null
+    replayGain?.(replayGainFactor(replayGainMode, song?.replayGain))
     if (song) tracker.start(song.id, song.duration)
     report({ song, status: webamp.getMediaStatus() as PlaybackStatus })
   })
@@ -163,6 +199,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   // A restored queue loads its track without a track-change event; show it anyway.
   const restored = init.state.queue[init.state.index]
   if (restored) nowPlaying.set((np) => ({ ...np, song: restored }))
+  applyReplayGain()
 
   setInterval(() => {
     const status = (webamp.getMediaStatus() ?? 'STOPPED') as PlaybackStatus

@@ -1,7 +1,16 @@
 // Subset of the Subsonic API (v1.16.1) response models that Navidrome returns.
 
+/** OpenSubsonic ReplayGain tags, in dB (gains) and linear scale (peaks). */
+export interface ReplayGain {
+  trackGain?: number
+  albumGain?: number
+  trackPeak?: number
+  albumPeak?: number
+}
+
 export interface Song {
   id: string
+  replayGain?: ReplayGain
   parent?: string
   title: string
   album?: string

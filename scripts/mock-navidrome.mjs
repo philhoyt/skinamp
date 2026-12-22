@@ -51,7 +51,14 @@ for (const al of albums) {
       duration: 40,
       suffix: 'wav',
       contentType: 'audio/wav',
-      freq: 220 * t + (al.id === 'al2' ? 110 : 0)
+      freq: 220 * t + (al.id === 'al2' ? 110 : 0),
+      // Odd tracks are tagged quieter, even ones louder, to test ReplayGain.
+      replayGain: {
+        trackGain: t % 2 ? -6 : 3,
+        albumGain: -2,
+        trackPeak: t % 2 ? 0.9 : 0.5,
+        albumPeak: 0.9
+      }
     })
   }
 }
@@ -331,6 +338,12 @@ createServer((req, res) => {
     }
     case 'stream':
     case 'download': {
+      if (endpoint === 'stream') {
+        const extra = ['maxBitRate', 'format', 'estimateContentLength']
+          .filter((k) => q.has(k))
+          .map((k) => `${k}=${q.get(k)}`)
+        console.log(`stream ${id} ${extra.join(' ') || 'original'}`)
+      }
       const s = songs.find((x) => x.id === id)
       if (!s) {
         res.writeHead(404)

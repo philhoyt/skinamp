@@ -70,11 +70,22 @@ export interface Settings {
   volume: number
   /** Zoom for the whole player and library: 1, 1.5 or 2. */
   uiScale: number
+  /** Evens out loudness with the ReplayGain tags the server sends. */
+  replayGain: ReplayGainMode
+  /** Streaming bitrate cap in kbps; 0 streams the original file. */
+  maxBitrate: number
   /** Screen position of the player window's top-left corner. */
   playerPosition?: { x: number; y: number }
 }
 
+export type ReplayGainMode = 'off' | 'track' | 'album'
+export const REPLAY_GAIN_MODES: readonly ReplayGainMode[] = ['off', 'track', 'album']
+/** Bitrate caps offered in Preferences; 0 is the original file. */
+export const MAX_BITRATES = [0, 320, 256, 192, 128, 96] as const
+
 export const DEFAULT_SETTINGS: Settings = {
+  replayGain: 'off',
+  maxBitrate: 0,
   alwaysOnTop: false,
   uiScale: 1,
   notifications: true,
