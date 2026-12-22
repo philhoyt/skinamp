@@ -3,7 +3,10 @@ import { LibraryProvider } from './library/context'
 import { AlbumArt } from './library/AlbumArt'
 import { MediaLibrary } from './library/MediaLibrary'
 import './library/library.css'
+import { installDiagnostics } from './diagnostics'
 import { startPlayer } from './webamp-host'
+
+installDiagnostics()
 
 async function main(): Promise<void> {
   const player = await startPlayer(document.getElementById('app')!)

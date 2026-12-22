@@ -90,6 +90,8 @@ export interface SkinampBridge {
     usage(): Promise<{ used: number; limit: number }>
     onChange(cb: (list: DownloadEntry[]) => void): Unsubscribe
   }
+  /** Diagnostics log (Help › Show Diagnostics Log). */
+  log(area: string, message: string): Promise<void>
   settings: {
     get(): Promise<Settings>
     set(patch: Partial<Settings>): Promise<Settings>

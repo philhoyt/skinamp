@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 import { net, protocol } from 'electron'
 import type { DownloadManager } from './cache/downloads'
 import type { SubsonicClient } from './subsonic/client'
+import { errorText, log, tapBody } from './log'
 import { parseRange } from './range'
 
 export const SCHEME = 'navi'
@@ -103,7 +104,21 @@ export function handleNaviProtocol(deps: ProtocolDeps): void {
           if (!client) return fail(401, 'Not logged in')
           const headers: Record<string, string> = {}
           if (range) headers.Range = range
-          return withCors(await net.fetch(client.buildUrl('stream', { id }), { headers }))
+          const t0 = Date.now()
+          const tag = `stream ${id}${range ? ` ${range}` : ''}`
+          let res: Response
+          try {
+            res = await net.fetch(client.buildUrl('stream', { id }), { headers })
+          } catch (err) {
+            log('stream', `${tag} failed after ${Date.now() - t0} ms: ${errorText(err)}`)
+            throw err
+          }
+          log('stream', `${tag} -> ${res.status} in ${Date.now() - t0} ms`)
+          if (!res.ok || !res.body) return withCors(res)
+          const body = tapBody(res.body, (outcome, bytes) =>
+            log('stream', `${tag} ${outcome} after ${bytes} bytes, ${Date.now() - t0} ms`)
+          )
+          return withCors(new Response(body, res))
         }
         case 'cover': {
           const client = deps.client()
@@ -124,6 +139,7 @@ export function handleNaviProtocol(deps: ProtocolDeps): void {
           return fail(404, 'Unknown resource')
       }
     } catch (err) {
+      log('protocol', `${url.host} ${id} failed: ${errorText(err)}`)
       return fail(502, err instanceof Error ? err.message : 'Upstream error')
     }
   })

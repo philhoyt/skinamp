@@ -11,6 +11,7 @@ const invoke = ipcRenderer.invoke.bind(ipcRenderer)
 
 const bridge: SkinampBridge = {
   platform: process.platform,
+  log: (area, message) => invoke('log:write', area, message),
   session: {
     get: () => invoke('session:get'),
     login: (req) => invoke('session:login', req),

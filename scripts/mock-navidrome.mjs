@@ -147,6 +147,25 @@ const err = (code, message) => ({
   'subsonic-response': { status: 'failed', version: '1.16.1', error: { code, message } }
 })
 
+// MOCK_SLOW_KBPS=256 streams audio at that rate, like a remote server, so
+// tests can see what happens to requests the player abandons mid-stream.
+const SLOW_KBPS = Number(process.env.MOCK_SLOW_KBPS || 0)
+function sendBody(res, data) {
+  if (!SLOW_KBPS) return res.end(data)
+  const chunk = Math.max(1, Math.round((SLOW_KBPS * 1024) / 10))
+  let offset = 0
+  const timer = setInterval(() => {
+    if (res.destroyed) return clearInterval(timer)
+    res.write(data.subarray(offset, offset + chunk))
+    offset += chunk
+    if (offset >= data.length) {
+      clearInterval(timer)
+      res.end()
+    }
+  }, 100)
+  res.on('close', () => clearInterval(timer))
+}
+
 createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`)
   const q = url.searchParams
@@ -328,14 +347,14 @@ createServer((req, res) => {
           'Content-Range': `bytes ${start}-${end}/${data.length}`,
           'Content-Length': end - start + 1
         })
-        return res.end(data.subarray(start, end + 1))
+        return sendBody(res, data.subarray(start, end + 1))
       }
       res.writeHead(200, {
         'Content-Type': 'audio/wav',
         'Accept-Ranges': 'bytes',
         'Content-Length': data.length
       })
-      return res.end(data)
+      return sendBody(res, data)
     }
     case 'getCoverArt':
       res.writeHead(200, { 'Content-Type': 'image/png' })

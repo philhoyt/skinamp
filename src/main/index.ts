@@ -9,6 +9,7 @@ import {
   nativeImage,
   net,
   Notification,
+  shell,
   type IpcMainInvokeEvent
 } from 'electron'
 import {
@@ -28,6 +29,7 @@ import { DownloadManager } from './cache/downloads'
 import { ScrobbleQueue } from './cache/scrobble-queue'
 import { CredentialStore } from './credentials'
 import { JsonStore } from './json-store'
+import { errorText, log, logPath } from './log'
 import { handleNaviProtocol, registerNaviScheme } from './protocol'
 import { SkinLibrary } from './skins'
 import { SubsonicClient, normalizeServerUrl } from './subsonic/client'
@@ -204,11 +206,25 @@ function registerIpc(): void {
     return session()
   })
 
+  // Renderer-side problems (script errors, audio errors) for the diagnostics log.
+  handle('log:write', (_e, area: string, message: string) => {
+    log(String(area).slice(0, 20), String(message).slice(0, 2000))
+  })
+
   handle('api:call', async (_e, method: ApiMethod, args: unknown[]) => {
     if (!API_METHODS.includes(method)) throw new Error(`Method not allowed: ${method}`)
     if (!client) throw new Error('Not logged in')
     const fn = client[method] as (...a: unknown[]) => Promise<unknown>
-    return fn.apply(client, args)
+    const t0 = Date.now()
+    try {
+      const result = await fn.apply(client, args)
+      const ms = Date.now() - t0
+      if (ms > 2000) log('api', `${method} slow: ${ms} ms`)
+      return result
+    } catch (err) {
+      log('api', `${method} failed after ${Date.now() - t0} ms: ${errorText(err)}`)
+      throw err
+    }
   })
 
   handle('player:init', () => {
@@ -237,6 +253,12 @@ function registerIpc(): void {
   })
   handle('player:now-playing', (_e, np: NowPlaying) => {
     const changed = np.song?.id !== nowPlaying.song?.id
+    if (changed || np.status !== nowPlaying.status) {
+      log(
+        'player',
+        `${np.status} ${np.song ? `${np.song.id} (${np.song.duration ?? '?'} s)` : '-'}`
+      )
+    }
     nowPlaying = np
     broadcast('now-playing', np)
     tray?.update(np, settings.get())
@@ -442,7 +464,12 @@ function buildAppMenu(): void {
           click: () => applySettings({ uiScale: 1 })
         },
         { type: 'separator' },
-        { role: 'toggleDevTools' }
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        {
+          label: 'Show Diagnostics Log',
+          click: () => shell.showItemInFolder(logPath())
+        }
       ]
     },
     { role: 'windowMenu' }
