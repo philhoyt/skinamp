@@ -5,6 +5,14 @@ import type { GenExColors, PlayerController } from '../webamp-host'
 
 const SNAP = 10
 
+/** gen.bmp frame thickness: what a window adds around its content area. */
+const CHROME = { width: 11 + 8, height: 20 + 14 }
+
+/** Window height whose content area is square for this width. */
+export function squareHeight(width: number): number {
+  return width - CHROME.width + CHROME.height
+}
+
 /**
  * Zoom applied inside a frame. The library counter-zooms the page's UI scale so
  * it stays at normal size while the Winamp windows are enlarged; code that
@@ -26,6 +34,8 @@ interface Props {
   zoom: number
   min: { width: number; height: number }
   contentClassName?: string
+  /** Keep the content area square while resizing (album covers). */
+  square?: boolean
   children: ReactNode
 }
 
@@ -42,6 +52,7 @@ export function GenFrame({
   zoom,
   min,
   contentClassName = '',
+  square = false,
   children
 }: Props): ReactNode {
   const win = useStore(store)
@@ -51,11 +62,13 @@ export function GenFrame({
   const selected = focused === id
 
   if (!win.open) return null
+  // Also corrects sizes saved before the lock existed.
+  const height = square ? squareHeight(win.width) : win.height
 
   const outer = {
     transform: `translate(${win.x}px, ${win.y}px)`,
     width: win.width * zoom,
-    height: win.height * zoom,
+    height: height * zoom,
     // Like Winamp, the focused window draws above the others.
     zIndex: selected ? 5 : -1,
     ...genexVars(genex)
@@ -65,7 +78,7 @@ export function GenFrame({
     <div id={id} ref={rootRef} className="sk-window" style={outer}>
       <div
         className={`gen-window ${selected ? 'selected' : ''}`}
-        style={{ zoom, width: win.width, height: win.height }}
+        style={{ zoom, width: win.width, height }}
       >
         <div className="gen-top" onMouseDown={(e) => startMove(e, player, store)}>
           <div className="gen-top-left" />
@@ -110,7 +123,7 @@ export function GenFrame({
           <div className="gen-bottom-right">
             <div
               className="sk-resize"
-              onMouseDown={(e) => startResize(e, player, store, zoom, min)}
+              onMouseDown={(e) => startResize(e, player, store, zoom, min, square)}
             />
           </div>
         </div>
@@ -157,7 +170,8 @@ function startResize(
   player: PlayerController,
   store: Store<SavedLibraryWindow>,
   zoom: number,
-  min: { width: number; height: number }
+  min: { width: number; height: number },
+  square: boolean
 ): void {
   if (e.button !== 0) return
   e.preventDefault()
@@ -168,8 +182,17 @@ function startResize(
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
     const move = (ev: MouseEvent): void => {
       // Mouse deltas are page px; stored sizes are 1x.
-      const width = Math.max(min.width, Math.round(start.width + (ev.clientX - start.mx) / zoom))
-      const height = Math.max(min.height, Math.round(start.height + (ev.clientY - start.my) / zoom))
+      const dx = (ev.clientX - start.mx) / zoom
+      const dy = (ev.clientY - start.my) / zoom
+      if (square) {
+        // Follow whichever edge the mouse pulled further, keeping the picture square.
+        const side = Math.max(start.width + dx, start.width + dy)
+        const width = Math.max(min.width, Math.round(side))
+        store.set((w) => ({ ...w, width, height: squareHeight(width) }))
+        return
+      }
+      const width = Math.max(min.width, Math.round(start.width + dx))
+      const height = Math.max(min.height, Math.round(start.height + dy))
       store.set((w) => ({ ...w, width, height }))
     }
     const up = (): void => {

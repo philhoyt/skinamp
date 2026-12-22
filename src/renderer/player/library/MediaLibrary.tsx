@@ -89,11 +89,30 @@ const ALBUM_LISTS = [
   { list: 'random', label: 'Random Albums' }
 ] as const
 
+const ROUTE_KEY = 'ml-route'
+
+/** The view the library last showed; Audio the first time. */
+function loadRoute(): Route {
+  try {
+    const r = JSON.parse(localStorage.getItem(ROUTE_KEY) ?? 'null') as Route | null
+    if (r && typeof r.name === 'string') return r
+  } catch {
+    // Corrupt value: fall through to the default.
+  }
+  return { name: 'library' }
+}
+
+function saveRoute(r: Route): void {
+  // A search needs its query box filled in, so restore its parent view instead.
+  localStorage.setItem(ROUTE_KEY, JSON.stringify(r.name === 'search' ? { name: 'library' } : r))
+}
+
 function LibraryBody(): ReactNode {
   const { session, settings, playlistsVersion, playlistsChanged, flash, player } = useLibrary()
   const { ask, confirm } = usePrompt()
   const openMenu = useMenu()
-  const [route, setRoute] = useState<Route>({ name: 'library' })
+  const [route, setRoute] = useState<Route>(loadRoute)
+  useEffect(() => saveRoute(route), [route])
   const typeAhead = useTypeAhead()
   const [query, setQuery] = useState('')
   const [playlists, setPlaylists] = useState<Playlist[]>([])
@@ -104,12 +123,13 @@ function LibraryBody(): ReactNode {
     api.getPlaylists().then(setPlaylists, () => setPlaylists([]))
   }, [online, playlistsVersion])
 
-  // Offline or logged out: only local pages make sense.
+  // Offline or logged out: only local pages make sense. While the session is
+  // still loading (null) we don't know yet, so keep the restored view.
   useEffect(() => {
-    if (!online && !['downloads', 'skins', 'prefs'].includes(route.name)) {
+    if (session && !online && !['downloads', 'skins', 'prefs'].includes(route.name)) {
       setRoute(settings.offlineMode ? { name: 'downloads' } : { name: 'prefs' })
     }
-  }, [online, route.name, settings.offlineMode])
+  }, [session, online, route.name, settings.offlineMode])
 
   const is = (r: Route): boolean => JSON.stringify(r) === JSON.stringify(route)
   const isSelected = (r: Route): boolean => is(r) || (r.name === route.name && r.name === 'library')

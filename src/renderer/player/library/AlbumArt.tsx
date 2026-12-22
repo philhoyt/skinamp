@@ -21,7 +21,8 @@ export function AlbumArt({ player }: { player: PlayerController }): ReactNode {
       player={player}
       store={player.albumArt}
       zoom={1}
-      min={{ width: 125, height: 130 }}
+      min={{ width: 125, height: 140 }}
+      square
       contentClassName="art-content"
     >
       {src && failed !== src ? (
