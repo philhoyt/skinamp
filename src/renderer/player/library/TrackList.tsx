@@ -247,6 +247,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
       columns={columns}
       rowKey={(s, i) => `${s.id}-${i}`}
       onActivate={(rows, i) => player.play(rows, i)}
+      onEnqueue={(sel) => player.enqueue(sel)}
       onSelectionChange={onSelectionChange}
       onContextMenu={(e, selected, rows) => openMenu(e, menuFor(selected, rows))}
       isCurrent={(s) => nowPlaying.song?.id === s.id}

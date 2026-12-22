@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { FOCUS_CLASS, moveFocus, navigate, pageSize, useTypeAhead } from './keys'
 
 export interface Column<T> {
   key: string
@@ -17,6 +18,8 @@ interface Props<T> {
   rowKey: (row: T, index: number) => string
   /** Double-click / Enter. Receives the rows in display order and the activated index. */
   onActivate?: (rows: T[], index: number) => void
+  /** Shift+Enter: receives the selected rows (Winamp's "enqueue"). */
+  onEnqueue?: (selected: T[]) => void
   onSelectionChange?: (selected: T[]) => void
   onContextMenu?: (e: React.MouseEvent, selected: T[], rows: T[], index: number) => void
   isCurrent?: (row: T) => boolean
@@ -52,6 +55,7 @@ export function ListView<T>({
   columns,
   rowKey,
   onActivate,
+  onEnqueue,
   onSelectionChange,
   onContextMenu,
   isCurrent,
@@ -63,6 +67,9 @@ export function ListView<T>({
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
+  /** The row the keyboard is on; Shift+arrows select from `anchor` to here. */
+  const [cursor, setCursor] = useState(-1)
+  const typeAhead = useTypeAhead()
   const [widths, setWidths] = useState<Record<string, number>>(() => loadWidths(storageKey))
 
   const sorted = useMemo(() => {
@@ -85,6 +92,7 @@ export function ListView<T>({
   useEffect(() => {
     setSelected(new Set())
     setAnchor(null)
+    setCursor(-1)
   }, [rows])
 
   const selectedRows = (set: Set<number>): T[] =>
@@ -93,9 +101,10 @@ export function ListView<T>({
       .map((i) => sorted[i]!)
       .filter(Boolean)
 
-  const changeSelection = (set: Set<number>, a: number | null): void => {
+  const changeSelection = (set: Set<number>, a: number | null, c = a ?? -1): void => {
     setSelected(set)
     setAnchor(a)
+    setCursor(c)
     onSelectionChange?.(selectedRows(set))
   }
 
@@ -105,6 +114,7 @@ export function ListView<T>({
     estimateSize: () => ROW,
     // The sticky header sits above the rows inside the scroll container.
     scrollMargin: HEAD,
+    scrollPaddingStart: HEAD,
     overscan: 20
   })
 
@@ -113,7 +123,7 @@ export function ListView<T>({
     if (e.shiftKey && anchor !== null) {
       const set = new Set<number>()
       for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) set.add(k)
-      return changeSelection(set, anchor)
+      return changeSelection(set, anchor, i)
     }
     if (e.metaKey || e.ctrlKey) {
       const set = new Set(selected)
@@ -124,17 +134,37 @@ export function ListView<T>({
     changeSelection(new Set([i]), i)
   }
 
+  /** Text used by type-ahead: the sorted column, else the first sortable one. */
+  const typeAheadColumn =
+    columns.find((c) => c.key === sort?.key) ?? columns.find((c) => c.sortValue)
+
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    const last = anchor ?? -1
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const next = Math.max(0, Math.min(sorted.length - 1, last + (e.key === 'ArrowDown' ? 1 : -1)))
-      changeSelection(new Set([next]), next)
-      virtualizer.scrollToIndex(next)
-    } else if (e.key === 'Enter' && last >= 0) {
-      onActivate?.(sorted, last)
+    const el = e.currentTarget as HTMLElement
+    const moved = navigate(e.key, cursor, sorted.length, pageSize(el, ROW))
+    if (moved !== null) {
+      if (e.shiftKey && !single && anchor !== null) {
+        const set = new Set<number>()
+        for (let k = Math.min(anchor, moved); k <= Math.max(anchor, moved); k++) set.add(k)
+        changeSelection(set, anchor, moved)
+      } else {
+        changeSelection(new Set([moved]), moved)
+      }
+      virtualizer.scrollToIndex(moved)
+    } else if (e.key === 'Enter' && e.shiftKey && onEnqueue && selected.size) {
+      onEnqueue(selectedRows(selected))
+    } else if (e.key === 'Enter' && cursor >= 0) {
+      onActivate?.(sorted, cursor)
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      moveFocus(el, e.key === 'ArrowRight' ? 1 : -1)
     } else if ((e.metaKey || e.ctrlKey) && e.key === 'a' && !single) {
-      changeSelection(new Set(sorted.map((_, i) => i)), 0)
-    } else return
+      changeSelection(new Set(sorted.map((_, k) => k)), 0, cursor)
+    } else {
+      const get = typeAheadColumn?.sortValue
+      const hit = get ? typeAhead(e, () => sorted.map((r) => String(get(r))), cursor) : null
+      if (hit === null) return
+      changeSelection(new Set([hit]), hit)
+      virtualizer.scrollToIndex(hit)
+    }
     e.preventDefault()
   }
 
@@ -173,7 +203,12 @@ export function ListView<T>({
 
   return (
     <div className="ml-list">
-      <div className="ml-list-body" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
+      <div
+        className={`ml-list-body ${FOCUS_CLASS}`}
+        ref={scrollRef}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+      >
         <div style={{ minWidth }}>
           <div className="ml-list-head" style={{ gridTemplateColumns: template }}>
             {columns.map((c) => (

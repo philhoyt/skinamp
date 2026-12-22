@@ -308,6 +308,7 @@ export function AlbumListView({
               rowKey={(a) => a.id}
               onSelectionChange={setChosen}
               onActivate={(rows, i) => void withSongs([rows[i]!], (s) => player.play(s))}
+              onEnqueue={(sel) => void withSongs(sel, (s) => player.enqueue(s))}
               onContextMenu={(e, sel) =>
                 openMenu(e, [
                   { label: 'Play', onClick: () => void withSongs(sel, (s) => player.play(s)) },

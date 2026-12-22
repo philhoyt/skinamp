@@ -24,6 +24,16 @@
   position: relative;
 }
 
+/* Keep the frame bars at full height: without these, tall content made the
+   flex layout squash .gen-bottom to 0px, leaving a gap between its end caps. */
+#webamp #ml-window .gen-top,
+#webamp #ml-window .gen-bottom {
+  flex-shrink: 0;
+}
+#webamp #ml-window .gen-middle {
+  min-height: 0;
+}
+
 #webamp #ml-window .gen-top {
   cursor: default;
 }
@@ -452,4 +462,14 @@
   border: none;
   border-top: 1px solid #a7a394;
   margin: 0 2px;
+}
+
+/* Keyboard focus: the focused pane's selection uses the bright highlight. */
+#ml-window .ml-tree,
+#ml-window .ml-list-body {
+  outline: none;
+}
+#ml-window .ml-tree:focus .ml-tree-item.selected {
+  outline: 1px dotted var(--gx-item-background);
+  outline-offset: -2px;
 }

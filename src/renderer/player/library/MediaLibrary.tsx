@@ -3,6 +3,7 @@ import type { Playlist } from '@shared/subsonic-types'
 import { useStore } from '../store'
 import { api, errorMessage } from './api'
 import { useLibrary } from './context'
+import { FOCUS_CLASS, moveFocus, navigate, pageSize, useTypeAhead } from './keys'
 import { MenuProvider, useMenu } from './Menu'
 import { NavContext, type Route } from './nav'
 import { PromptProvider, usePrompt } from './Prompt'
@@ -40,17 +41,27 @@ export function MediaLibrary(): ReactNode {
   }, [selected])
 
   // Keys typed in the library must not trigger Webamp's global hotkeys.
+  // This listens on #ml-host, React's root: stopping keys any lower would also
+  // hide them from React's own onKeyDown handlers, which run at the root.
   useEffect(() => {
-    const el = rootRef.current
+    const el = document.getElementById('ml-host')
     if (!el) return
-    const stop = (e: KeyboardEvent): void => e.stopPropagation()
+    const stop = (e: KeyboardEvent): void => {
+      e.stopPropagation()
+      if (e.type === 'keydown' && (e.metaKey || e.ctrlKey) && e.key === 'f') {
+        e.preventDefault()
+        const search = document.getElementById('ml-search') as HTMLInputElement | null
+        search?.focus()
+        search?.select()
+      }
+    }
     el.addEventListener('keydown', stop)
     el.addEventListener('keypress', stop)
     return () => {
       el.removeEventListener('keydown', stop)
       el.removeEventListener('keypress', stop)
     }
-  }, [win.open])
+  }, [])
 
   const bounds = useCallback(() => rootRef.current?.getBoundingClientRect() ?? null, [])
 
@@ -234,6 +245,7 @@ function LibraryBody(): ReactNode {
   const { ask, confirm } = usePrompt()
   const openMenu = useMenu()
   const [route, setRoute] = useState<Route>({ name: 'library' })
+  const typeAhead = useTypeAhead()
   const [query, setQuery] = useState('')
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const online = !!session?.loggedIn && !settings.offlineMode
@@ -251,22 +263,46 @@ function LibraryBody(): ReactNode {
   }, [online, route.name, settings.offlineMode])
 
   const is = (r: Route): boolean => JSON.stringify(r) === JSON.stringify(route)
+  const isSelected = (r: Route): boolean => is(r) || (r.name === route.name && r.name === 'library')
+  // Filled while rendering the tree, in display order, for keyboard navigation.
+  const treeOrder: { label: string; route: Route }[] = []
   const node = (
     label: string,
     r: Route,
     depth = 0,
     extra?: Partial<React.HTMLAttributes<HTMLDivElement>>
-  ): ReactNode => (
-    <div
-      key={label + JSON.stringify(r)}
-      className={`ml-tree-item ${is(r) || (r.name === route.name && r.name === 'library') ? 'selected' : ''}`}
-      style={{ paddingLeft: 4 + depth * 12 }}
-      onMouseDown={() => setRoute(r)}
-      {...extra}
-    >
-      {label}
-    </div>
-  )
+  ): ReactNode => {
+    treeOrder.push({ label, route: r })
+    return (
+      <div
+        key={label + JSON.stringify(r)}
+        className={`ml-tree-item ${isSelected(r) ? 'selected' : ''}`}
+        style={{ paddingLeft: 4 + depth * 12 }}
+        onMouseDown={() => setRoute(r)}
+        {...extra}
+      >
+        {label}
+      </div>
+    )
+  }
+
+  const onTreeKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const el = e.currentTarget
+    const current = treeOrder.findIndex((t) => isSelected(t.route))
+    let next = navigate(e.key, current, treeOrder.length, pageSize(el, 20))
+    if (next === null) {
+      if (e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        return moveFocus(el, 1)
+      }
+      next = typeAhead(e, () => treeOrder.map((t) => t.label), current)
+      if (next === null) return
+    }
+    e.preventDefault()
+    const item = treeOrder[next]
+    if (item) setRoute(item.route)
+    el.querySelectorAll('.ml-tree-item')[next]?.scrollIntoView({ block: 'nearest' })
+  }
 
   const newPlaylist = async (): Promise<void> => {
     const name = await ask('New playlist name:')
@@ -283,7 +319,7 @@ function LibraryBody(): ReactNode {
   return (
     <NavContext.Provider value={setRoute}>
       <div className="ml-body">
-        <div className="ml-tree">
+        <div className={`ml-tree ${FOCUS_CLASS}`} tabIndex={0} onKeyDown={onTreeKey}>
           {online && (
             <>
               <div className="ml-tree-group">Navidrome</div>
@@ -369,7 +405,20 @@ function LibraryBody(): ReactNode {
             >
               Search:
               <input
+                id="ml-search"
                 value={query}
+                onKeyDown={(e) => {
+                  // Down / Escape: from the search box into the results.
+                  if (e.key === 'ArrowDown' || (e.key === 'Escape' && !query)) {
+                    e.preventDefault()
+                    document
+                      .querySelector<HTMLElement>(`#ml-window .ml-main .${FOCUS_CLASS}`)
+                      ?.focus()
+                  } else if (e.key === 'Escape') {
+                    setQuery('')
+                    if (route.name === 'search') setRoute({ name: 'library' })
+                  }
+                }}
                 onChange={(e) => {
                   setQuery(e.target.value)
                   if (route.name !== 'library' && route.name !== 'search' && e.target.value)

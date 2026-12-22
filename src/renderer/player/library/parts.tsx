@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { Song } from '@shared/subsonic-types'
 import { useLibrary } from './context'
 import { formatDuration } from './format'
+import { FOCUS_CLASS, moveFocus, navigate, pageSize, useTypeAhead } from './keys'
 
 export interface PaneItem {
   id: string
@@ -29,6 +30,7 @@ export function PaneList({
   onContextMenu?: (e: React.MouseEvent, id: string) => void
 }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
+  const typeAhead = useTypeAhead()
   const v = useVirtualizer({
     count: items.length,
     getScrollElement: () => ref.current,
@@ -46,21 +48,28 @@ export function PaneList({
         {detailTitle && <div className="ml-col-head right">{detailTitle}</div>}
       </div>
       <div
-        className="ml-list-body"
+        className={`ml-list-body ${FOCUS_CLASS}`}
         ref={ref}
         tabIndex={0}
         onKeyDown={(e) => {
-          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return
+          const el = e.currentTarget
+          const moved = navigate(e.key, index, items.length, pageSize(el, 15))
+          let target: number | null = moved
+          if (moved === null) {
+            if (e.key === 'Enter') {
+              if (selectedId) onActivate?.(selectedId)
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              moveFocus(el, e.key === 'ArrowRight' ? 1 : -1)
+            } else {
+              target = typeAhead(e, () => items.map((it) => it.label), index)
+              if (target === null) return
+            }
+          }
           e.preventDefault()
-          if (e.key === 'Enter') return selectedId && onActivate?.(selectedId)
-          const next = Math.max(
-            0,
-            Math.min(items.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))
-          )
-          const item = items[next]
-          if (item) {
+          const item = target === null ? undefined : items[target]
+          if (item && target !== null) {
             onSelect(item.id)
-            v.scrollToIndex(next)
+            v.scrollToIndex(target)
           }
         }}
       >
