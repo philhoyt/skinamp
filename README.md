@@ -1,72 +1,107 @@
 # Skinamp
 
-A desktop music player for **Navidrome** (and other Subsonic-compatible servers) with full support for **classic Winamp skins (.wsz)**. Runs on macOS and Windows.
+Skinamp plays your Navidrome library in Winamp. Load a classic `.wsz` skin and the main window, equalizer, playlist, Media Library and Album Art window all wear it. Skinamp runs on macOS and Windows.
 
-The player is [Webamp](https://github.com/captbaritone/webamp) (MIT), a faithful re-implementation of Winamp 2 that renders real skins. Skinamp wraps it in Electron, streams from your Navidrome server, and adds a Winamp-style **Media Library** window drawn with the active skin.
+![Skinamp: the Winamp main window, equalizer and playlist next to the Media Library](docs/screenshot.png)
+
+Skinamp runs [Webamp](https://github.com/captbaritone/webamp), Jordan Eldredge's MIT-licensed recreation of Winamp 2, inside Electron. It streams from Navidrome or any other Subsonic-compatible server.
+
+## Install
+
+Download the installer for your system from the [latest release](https://github.com/philhoyt/skinamp/releases/latest):
+
+| System                         | File                              |
+| ------------------------------ | --------------------------------- |
+| macOS, Apple silicon and Intel | `Skinamp-<version>-mac.dmg`       |
+| Windows, x64 and Arm           | `Skinamp-<version>-win-setup.exe` |
+
+I haven't notarized the macOS build or signed the Windows build, so your system warns you on first launch:
+
+- **macOS:** open Skinamp once, then go to System Settings › Privacy & Security and click **Open Anyway**.
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+Log in with your server address, username and password. Skinamp encrypts the password with your system keychain and signs requests with Subsonic salted tokens, so the password never travels in plain text.
 
 ## Features
 
-- **Player:** main window, 10-band equalizer, playlist editor, Milkdrop visualizer, shade modes, hotkeys. All from Webamp, all skinnable.
-- **Media Library** (Cmd/Ctrl+L): a Winamp 5-style window using the skin's frame and colors. Tree on the left; Artist / Album panes over a sortable track list; recently added, recently played, most played, top rated, genres, favorites, random mix, search. Double-click plays; right-click for enqueue, playlists, favorites, ratings, and downloads.
-- **Playlists:** create, rename, delete, add/remove tracks (stored on the server).
-- **Favorites and ratings:** star songs, albums, and artists; 0–5 star ratings.
-- **Scrobbling:** sends now-playing when a track starts and a scrobble after half the track or 4 minutes. Plays made offline are queued and sent later.
-- **Offline cache:** download songs, albums, or playlists. Offline mode plays only cached music. The size limit evicts least-recently-played tracks.
-- **Skins:** import `.wsz` files (Media Library › Skins, drag-and-drop, double-click in Finder/Explorer), switch skins, delete skins. The last skin is remembered.
-- **Real Winamp windows:** the app window is exactly the size of the Winamp windows. Drag the main window to move the whole player (across displays too); drag the EQ, playlist, or library to rearrange them. Windows snap and dock like Winamp.
-- **OS integration:** media keys and the system Now Playing controls (Media Session), tray/menu-bar controls, track-change notifications, always-on-top.
-- **Remembers state:** queue, current track, volume, and window layout survive restarts.
-- **Security:** the password is encrypted with the OS keychain (`safeStorage`). Auth uses Subsonic salted tokens; the password is never sent in plain text.
+- **Media Library:** open it from Winamp's main menu or with Cmd/Ctrl+L. Browse artists and albums, recently added, recently played, most played, top rated, genres, favorites, random mixes and your playlists. Type in the search box to filter artists; press Enter to search your whole library. Double-click to play, or right-click to enqueue, add to a playlist, star, rate or download.
+- **Album Art:** open it from Winamp's main menu. It shows the current track's cover and keeps the picture square as you resize it.
+- **Skins:** import `.wsz` files in Media Library › Skins, by dropping them on the player, or by double-clicking them in Finder or Explorer. Skinamp reopens with your last skin.
+- **Window layout:** windows snap and dock to each other and to the screen edges. Drag the main window to move the whole player. Skinamp restores your layout, queue, volume and current track on launch.
+- **Size:** pick View › 1×, 1.5× or 2× Size, or press Cmd/Ctrl `+` and `-`. The setting enlarges the Winamp windows and leaves the library and Album Art at normal size.
+- **Keyboard:** Space plays and pauses from any window. In the library, the arrow keys move through the tree, panes and track list, Enter plays, Shift+Enter enqueues, and typing jumps to the first matching row.
+- **Scrobbling:** Skinamp reports a track as now playing when it starts and scrobbles it after half its length or four minutes, whichever comes first.
+- **Offline:** download songs, albums or playlists, then turn on offline mode in Preferences. Skinamp queues scrobbles while you're offline and sends them when you reconnect. You set a cache limit, and Skinamp deletes the least recently played tracks to stay under it.
+- **System controls:** media keys, the macOS Now Playing panel, a tray or menu bar icon, and track-change notifications.
+
+## Limits
+
+- Skinamp loads classic `.wsz` skins. Modern Winamp 3 and 5 skins (`.wal`) won't load.
+- The size setting enlarges Milkdrop too, because Webamp draws Milkdrop as one of its own windows.
+- While you drag the equalizer, playlist or library, the app window covers the display until you let go.
+- Skins you open with Webamp's own "Load Skin…" option disappear on restart. Import them in Media Library › Skins instead.
 
 ## Develop
+
+You need Node 26.
 
 ```bash
 npm install
 npm run dev
 ```
 
-No server handy? Start the mock server (user `dev`, password `dev`) and log in with `http://127.0.0.1:4533`:
+The repo includes a mock Subsonic server with two artists, two albums and a playlist. Start it, then log in at `http://127.0.0.1:4533` as `dev` with password `dev`:
 
 ```bash
 node scripts/mock-navidrome.mjs
 ```
 
-Quality gate: `npm run check` (typecheck, lint, unit tests).
+`npm run check` runs the typecheck, lint and unit tests. GitHub Actions runs the same check on each push and pull request.
 
-## Build installers
+To build installers on your machine:
 
 ```bash
-npm run build:mac   # dist/Skinamp-<version>-mac.dmg (universal: Apple silicon + Intel)
-npm run build:win   # dist/Skinamp-<version>-win-setup.exe (x64 + arm64)
+npm run build:mac   # universal DMG in dist/
+npm run build:win   # x64 + Arm installer in dist/; you can build it on macOS
 ```
 
-Signing: electron-builder uses any signing identity it finds in your keychain. To notarize on macOS, set `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`, then set `mac.notarize: true` in `electron-builder.yml`. For Windows, set `CSC_LINK` / `CSC_KEY_PASSWORD`.
+## Releases
 
-## How it works
+Tag a version and push it. GitHub Actions builds both installers and publishes them as a release:
+
+```bash
+npm version 0.2.0
+git push --follow-tags
+```
+
+The workflow stops if the tag doesn't match the version in `package.json`.
+
+The workflow signs builds when you add these repository secrets. Without them you get an unsigned Windows installer and an ad-hoc signed Mac app.
+
+| Secrets                                                    | Use                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`                     | Developer ID Application certificate as a base64 `.p12`, and its password |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarization. Needs the Mac certificate.                                  |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | Windows code signing certificate and its password                         |
+
+## How it fits together
 
 ```
-main process
-  subsonic/client.ts   Subsonic API client (token auth)
-  protocol.ts          navi://stream|cover|skin: serves cached files or proxies Navidrome,
-                       forwarding Range headers so seeking works and WebAudio gets CORS headers
-  cache/               offline downloads (LRU) + offline scrobble queue
-  index.ts             IPC, windows, tray, menus, notifications
-windows.ts             one frameless, transparent window sized to the Winamp windows
-renderer/player
+src/main/
+  subsonic/client.ts   Subsonic API client with token auth and a 15 s request timeout
+  protocol.ts          navi:// scheme: serves cached files or proxies Navidrome, forwarding
+                       Range headers so seeking works and WebAudio gets CORS headers
+  cache/               offline downloads (LRU) and the offline scrobble queue
+  windows.ts           one frameless, transparent window that hugs the Winamp windows
+  index.ts             IPC, tray, menus, notifications
+src/renderer/player/
   webamp-host.ts       Webamp lifecycle, queue, scrobbling, persistence
-  layout.ts            keeps the native window fitted to the Winamp windows; grows it to the
-                       screen while a single window is dragged, resized, or a menu is open
-  library/             the Media Library (React), mounted inside Webamp so skin CSS applies
+  layout.ts            resizes the native window to fit the Winamp windows, and grows it to
+                       the display while you drag a window or open a menu
+  library/             Media Library and Album Art (React), mounted inside Webamp so the
+                       skin's CSS reaches them
 ```
 
-## Known limits
+## License
 
-- Modern Winamp 3/5 skins (`.wal`) are not supported. Classic `.wsz` only.
-- While you drag the EQ, playlist, or library, the app window briefly covers the current display.
-- Skins picked from Webamp's own "Load Skin…" file option are not remembered. Import them in Media Library › Skins instead.
-
-## Display size and Album Art
-
-- **View → 1× / 1.5× / 2× Size** (Cmd/Ctrl `+`, `-`, `0`) or Preferences → Display scales the Winamp windows (main, equalizer, playlist, Milkdrop). The Media Library and Album Art stay at normal size.
-- **Album Art**: open it from Winamp's main menu (next to Media Library). It shows the current track's cover, stays at normal size like the library, and snaps to the other windows.
-- **Space** plays or pauses from any window: player, playlist, EQ, library or Album Art.
+MIT. See [LICENSE](LICENSE). Webamp carries its own MIT license. Skins belong to their authors.
