@@ -36,6 +36,16 @@
 #webamp .sk-window .gen-middle {
   min-height: 0;
 }
+/* The frame's side bitmaps keep their width; the content absorbs any squeeze.
+   Otherwise wide content (long rows, forms) shrinks the edges, by a different
+   amount per view, and the whole view shifts sideways. */
+#webamp .sk-window .gen-middle-left,
+#webamp .sk-window .gen-middle-right {
+  flex-shrink: 0;
+}
+#webamp .sk-window .gen-middle-center {
+  min-width: 0;
+}
 
 #webamp .sk-window .gen-top {
   cursor: default;
