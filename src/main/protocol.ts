@@ -106,18 +106,27 @@ export function handleNaviProtocol(deps: ProtocolDeps): void {
           if (range) headers.Range = range
           const t0 = Date.now()
           const tag = `stream ${id}${range ? ` ${range}` : ''}`
+          // Abort the upstream download when the player drops the stream (a skip).
+          // Cancelling the body alone leaves it running: on an HTTP/2 server a few
+          // of those fill the shared connection and every later request hangs.
+          const upstream = new AbortController()
+          request.signal?.addEventListener('abort', () => upstream.abort())
           let res: Response
           try {
-            res = await net.fetch(client.buildUrl('stream', { id }), { headers })
+            res = await net.fetch(client.buildUrl('stream', { id }), {
+              headers,
+              signal: upstream.signal
+            })
           } catch (err) {
             log('stream', `${tag} failed after ${Date.now() - t0} ms: ${errorText(err)}`)
             throw err
           }
           log('stream', `${tag} -> ${res.status} in ${Date.now() - t0} ms`)
           if (!res.ok || !res.body) return withCors(res)
-          const body = tapBody(res.body, (outcome, bytes) =>
+          const body = tapBody(res.body, (outcome, bytes) => {
             log('stream', `${tag} ${outcome} after ${bytes} bytes, ${Date.now() - t0} ms`)
-          )
+            if (outcome !== 'done') upstream.abort()
+          })
           return withCors(new Response(body, res))
         }
         case 'cover': {
