@@ -242,6 +242,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
 
   return (
     <ListView
+      storageKey="tracks"
       rows={songs}
       columns={columns}
       rowKey={(s, i) => `${s.id}-${i}`}

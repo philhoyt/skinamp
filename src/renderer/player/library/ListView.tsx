@@ -23,9 +23,28 @@ interface Props<T> {
   empty?: ReactNode
   /** Single selection only (filter panes in the Library view). */
   single?: boolean
+  /** Remembers resized column widths under this name. */
+  storageKey?: string
 }
 
 const ROW = 15
+const HEAD = 15
+const MIN_COL = 24
+/** Width a flexible (fr) column needs before the list scrolls sideways. */
+const MIN_FLEX = 40
+
+function loadWidths(key?: string): Record<string, number> {
+  if (!key) return {}
+  try {
+    return JSON.parse(localStorage.getItem(`ml-columns:${key}`) ?? '{}') as Record<string, number>
+  } catch {
+    return {}
+  }
+}
+
+function saveWidths(key: string | undefined, widths: Record<string, number>): void {
+  if (key) localStorage.setItem(`ml-columns:${key}`, JSON.stringify(widths))
+}
 
 /** Winamp Media Library list: column headers, sorting, multi-select, virtualized rows. */
 export function ListView<T>({
@@ -37,12 +56,14 @@ export function ListView<T>({
   onContextMenu,
   isCurrent,
   empty,
-  single
+  single,
+  storageKey
 }: Props<T>): ReactNode {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
+  const [widths, setWidths] = useState<Record<string, number>>(() => loadWidths(storageKey))
 
   const sorted = useMemo(() => {
     if (!sort) return rows
@@ -82,6 +103,8 @@ export function ListView<T>({
     count: sorted.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW,
+    // The sticky header sits above the rows inside the scroll container.
+    scrollMargin: HEAD,
     overscan: 20
   })
 
@@ -115,65 +138,111 @@ export function ListView<T>({
     e.preventDefault()
   }
 
-  const template = columns.map((c) => c.width).join(' ')
+  const template = columns.map((c) => (widths[c.key] ? `${widths[c.key]}px` : c.width)).join(' ')
+  const minWidth = columns.reduce((sum, c) => {
+    const px = widths[c.key] ?? (c.width.endsWith('px') ? parseFloat(c.width) : MIN_FLEX)
+    return sum + px
+  }, 0)
+
+  /** Drag a header's right edge to resize; double-click it to restore the default. */
+  const startResize = (e: React.MouseEvent, key: string): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startW = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().width
+    let latest = widths
+    const move = (ev: MouseEvent): void => {
+      latest = { ...latest, [key]: Math.max(MIN_COL, Math.round(startW + ev.clientX - startX)) }
+      setWidths(latest)
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      saveWidths(storageKey, latest)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
+  const resetWidth = (key: string): void => {
+    const next = { ...widths }
+    delete next[key]
+    setWidths(next)
+    saveWidths(storageKey, next)
+  }
 
   return (
     <div className="ml-list">
-      <div className="ml-list-head" style={{ gridTemplateColumns: template }}>
-        {columns.map((c) => (
-          <div
-            key={c.key}
-            className={`ml-col-head ${c.align ?? ''}`}
-            onClick={() =>
-              c.sortValue &&
-              setSort((s) =>
-                s?.key === c.key
-                  ? s.dir === 1
-                    ? { key: c.key, dir: -1 }
-                    : null
-                  : { key: c.key, dir: 1 }
-              )
-            }
-          >
-            {c.label}
-            {sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
-          </div>
-        ))}
-      </div>
       <div className="ml-list-body" ref={scrollRef} tabIndex={0} onKeyDown={onKeyDown}>
-        {!sorted.length && empty && <div className="ml-empty">{empty}</div>}
-        <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-          {virtualizer.getVirtualItems().map((v) => {
-            const row = sorted[v.index]!
-            return (
+        <div style={{ minWidth }}>
+          <div className="ml-list-head" style={{ gridTemplateColumns: template }}>
+            {columns.map((c) => (
               <div
-                key={rowKey(row, v.index)}
-                className={[
-                  'ml-row',
-                  selected.has(v.index) ? 'selected' : '',
-                  isCurrent?.(row) ? 'current' : ''
-                ].join(' ')}
-                style={{ transform: `translateY(${v.start}px)`, gridTemplateColumns: template }}
-                onMouseDown={(e) => {
-                  if (e.button === 2 && selected.has(v.index)) return
-                  click(e, v.index)
-                }}
-                onDoubleClick={() => onActivate?.(sorted, v.index)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  const set = selected.has(v.index) ? selected : new Set([v.index])
-                  if (!selected.has(v.index)) changeSelection(set, v.index)
-                  onContextMenu?.(e, selectedRows(set), sorted, v.index)
-                }}
+                key={c.key}
+                className={`ml-col-head ${c.align ?? ''}`}
+                onClick={() =>
+                  c.sortValue &&
+                  setSort((s) =>
+                    s?.key === c.key
+                      ? s.dir === 1
+                        ? { key: c.key, dir: -1 }
+                        : null
+                      : { key: c.key, dir: 1 }
+                  )
+                }
               >
-                {columns.map((c) => (
-                  <div key={c.key} className={`ml-cell ${c.align ?? ''}`}>
-                    {c.render(row)}
-                  </div>
-                ))}
+                {c.label}
+                {sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+                <div
+                  className="ml-col-resize"
+                  title="Drag to resize, double-click to reset"
+                  onMouseDown={(e) => startResize(e, c.key)}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    resetWidth(c.key)
+                  }}
+                />
               </div>
-            )
-          })}
+            ))}
+          </div>
+          {!sorted.length && empty && <div className="ml-empty">{empty}</div>}
+          <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+            {virtualizer.getVirtualItems().map((v) => {
+              const row = sorted[v.index]!
+              return (
+                <div
+                  key={rowKey(row, v.index)}
+                  className={[
+                    'ml-row',
+                    selected.has(v.index) ? 'selected' : '',
+                    isCurrent?.(row) ? 'current' : ''
+                  ].join(' ')}
+                  style={{
+                    transform: `translateY(${v.start - HEAD}px)`,
+                    gridTemplateColumns: template
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button === 2 && selected.has(v.index)) return
+                    click(e, v.index)
+                  }}
+                  onDoubleClick={() => onActivate?.(sorted, v.index)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    const set = selected.has(v.index) ? selected : new Set([v.index])
+                    if (!selected.has(v.index)) changeSelection(set, v.index)
+                    onContextMenu?.(e, selectedRows(set), sorted, v.index)
+                  }}
+                >
+                  {columns.map((c) => (
+                    <div key={c.key} className={`ml-cell ${c.align ?? ''}`}>
+                      {c.render(row)}
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
     </div>

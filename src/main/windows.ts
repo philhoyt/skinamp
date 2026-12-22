@@ -52,6 +52,8 @@ export class PlayerWindow {
       ...INITIAL,
       title: 'Winamp',
       frame: false,
+      // macOS rounds frameless windows by default, clipping the skin's corners.
+      roundedCorners: false,
       transparent: true,
       hasShadow: false,
       resizable: false,

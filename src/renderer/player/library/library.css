@@ -207,7 +207,9 @@
 #ml-window .ml-list-head {
   display: grid;
   background: var(--gx-list-header-dead-area);
-  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 #ml-window .ml-col-head {
   background: var(--gx-list-header-background);
@@ -223,6 +225,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: default;
+}
+#ml-window .ml-col-head {
+  position: relative;
+}
+#ml-window .ml-col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
 }
 #ml-window .ml-col-head:active {
   background: var(--gx-list-header-frame-pressed);

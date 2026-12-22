@@ -185,6 +185,7 @@ export function SkinsView(): ReactNode {
         }}
       >
         <ListView
+          storageKey="skins"
           rows={skins}
           single
           rowKey={(s) => s.id}

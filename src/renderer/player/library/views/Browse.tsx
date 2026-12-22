@@ -302,6 +302,7 @@ export function AlbumListView({
             <Loading error={albums.error} retry={albums.reload} />
           ) : (
             <ListView
+              storageKey="albums"
               rows={albums.data ?? []}
               columns={columns}
               rowKey={(a) => a.id}
