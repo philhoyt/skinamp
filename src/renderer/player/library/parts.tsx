@@ -19,11 +19,14 @@ export function PaneList({
   selectedId,
   onSelect,
   onActivate,
-  onContextMenu
+  onContextMenu,
+  empty
 }: {
   title: string
   detailTitle?: string
   items: PaneItem[]
+  /** Shown inside the list when it has no items (e.g. Loading…, an error). */
+  empty?: ReactNode
   selectedId: string | null
   onSelect: (id: string) => void
   onActivate?: (id: string) => void
@@ -98,6 +101,7 @@ export function PaneList({
             )
           })}
         </div>
+        {!items.length && empty && <div className="ml-empty">{empty}</div>}
       </div>
     </div>
   )
@@ -135,6 +139,15 @@ export function TrackFooter({
       </div>
     </div>
   )
+}
+
+/** Loading or error text for inside a list, so the view's layout stays put. */
+export function listStatus(
+  state: { loading: boolean; error: string | null; reload: () => void },
+  otherwise: ReactNode
+): ReactNode {
+  if (state.error) return <Loading error={state.error} retry={state.reload} />
+  return state.loading ? 'Loading…' : otherwise
 }
 
 export function Loading({

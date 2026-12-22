@@ -4,7 +4,7 @@ import { api, errorMessage } from '../api'
 import { useLibrary } from '../context'
 import { formatBytes } from '../format'
 import { useAsync } from '../hooks'
-import { Loading, TrackFooter } from '../parts'
+import { listStatus, TrackFooter } from '../parts'
 import { usePrompt } from '../Prompt'
 import { TrackList } from '../TrackList'
 
@@ -21,16 +21,11 @@ function TracksPage({
 }): ReactNode {
   const data = useAsync(load, deps)
   const [selected, setSelected] = useState<Song[]>([])
-  if (data.error) return <Loading error={data.error} retry={data.reload} />
   const songs = data.data ?? []
   return (
     <>
       <div className="ml-fill">
-        <TrackList
-          songs={songs}
-          onSelectionChange={setSelected}
-          empty={data.loading ? 'Loading…' : empty}
-        />
+        <TrackList songs={songs} onSelectionChange={setSelected} empty={listStatus(data, empty)} />
       </div>
       <TrackFooter songs={songs} selected={selected}>
         {buttons?.(data.reload)}
@@ -66,9 +61,10 @@ export function PlaylistView({ id }: { id: string }): ReactNode {
   const { ask, confirm } = usePrompt()
   const pl = useAsync(() => api.getPlaylist(id), [id])
   const [selected, setSelected] = useState<Song[]>([])
-  if (pl.loading || pl.error || !pl.data) return <Loading error={pl.error} retry={pl.reload} />
-  const songs = pl.data.entry ?? []
-  const name = pl.data.name
+  // Keep the layout while loading; a different playlist's rows must not linger.
+  const current = pl.data?.id === id ? pl.data : undefined
+  const songs = current?.entry ?? []
+  const name = current?.name ?? ''
 
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
     try {
@@ -86,7 +82,11 @@ export function PlaylistView({ id }: { id: string }): ReactNode {
         <TrackList
           songs={songs}
           onSelectionChange={setSelected}
-          empty="Empty playlist. Right-click tracks anywhere › Add to playlist."
+          empty={
+            current
+              ? 'Empty playlist. Right-click tracks anywhere › Add to playlist.'
+              : listStatus(pl, null)
+          }
           extraMenu={(sel) => [
             { separator: true },
             {

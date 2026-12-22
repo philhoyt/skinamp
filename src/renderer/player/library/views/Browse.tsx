@@ -6,7 +6,7 @@ import { formatDuration } from '../format'
 import { useAsync } from '../hooks'
 import { ListView, type Column } from '../ListView'
 import { useMenu } from '../Menu'
-import { Loading, PaneList, Split, TrackFooter } from '../parts'
+import { listStatus, PaneList, Split, TrackFooter } from '../parts'
 import { TrackList } from '../TrackList'
 
 const ALL = '__all__'
@@ -86,22 +86,17 @@ export function LibraryView({
         onRatio={setRatio}
         top={
           <div className="ml-panes">
-            {artists.loading ? (
-              <Loading />
-            ) : artists.error ? (
-              <Loading error={artists.error} retry={artists.reload} />
-            ) : (
-              <PaneList
-                title={`Artist (${artistItems.length})`}
-                detailTitle="Albums"
-                items={artistItems}
-                selectedId={artist}
-                onSelect={(id) => {
-                  setArtist(id)
-                  setAlbum(ALL)
-                }}
-              />
-            )}
+            <PaneList
+              empty={listStatus(artists, 'No artists')}
+              title={`Artist (${artistItems.length})`}
+              detailTitle="Albums"
+              items={artistItems}
+              selectedId={artist}
+              onSelect={(id) => {
+                setArtist(id)
+                setAlbum(ALL)
+              }}
+            />
             <PaneList
               title="Album"
               detailTitle="Year"
@@ -139,15 +134,11 @@ export function LibraryView({
           </div>
         }
         bottom={
-          tracks.error ? (
-            <Loading error={tracks.error} retry={tracks.reload} />
-          ) : (
-            <TrackList
-              songs={songs}
-              onSelectionChange={setSelected}
-              empty={artist ? (tracks.loading ? 'Loading…' : 'No tracks') : 'Select an artist'}
-            />
-          )
+          <TrackList
+            songs={tracks.error ? [] : songs}
+            onSelectionChange={setSelected}
+            empty={artist ? listStatus(tracks, 'No tracks') : 'Select an artist'}
+          />
         }
       />
       <TrackFooter songs={songs} selected={selected} />
@@ -172,8 +163,8 @@ export function SearchView({ query }: { query: string }): ReactNode {
     return songsOfAlbums(a.album ?? [])
   }, [pick?.kind, pick?.id])
 
-  if (result.loading || result.error) return <Loading error={result.error} retry={result.reload} />
   const r = result.data ?? {}
+  const searching = listStatus(result, null)
   const songs = picked.data ?? r.song ?? []
   return (
     <>
@@ -185,6 +176,7 @@ export function SearchView({ query }: { query: string }): ReactNode {
             <PaneList
               title={`Artists (${r.artist?.length ?? 0})`}
               items={(r.artist ?? []).map((a) => ({ id: a.id, label: a.name }))}
+              empty={searching}
               selectedId={pick?.kind === 'artist' ? pick.id : null}
               onSelect={(id) => setPick({ kind: 'artist', id })}
             />
@@ -192,6 +184,7 @@ export function SearchView({ query }: { query: string }): ReactNode {
               title={`Albums (${r.album?.length ?? 0})`}
               detailTitle="Artist"
               items={(r.album ?? []).map((a) => ({ id: a.id, label: a.name, detail: a.artist }))}
+              empty={searching}
               selectedId={pick?.kind === 'album' ? pick.id : null}
               onSelect={(id) => setPick({ kind: 'album', id })}
               onActivate={async (id) => player.play((await api.getAlbum(id)).song ?? [])}
@@ -202,7 +195,7 @@ export function SearchView({ query }: { query: string }): ReactNode {
           <TrackList
             songs={songs}
             onSelectionChange={setSelected}
-            empty={picked.loading ? 'Loading…' : `No songs match “${query}”`}
+            empty={searching ?? listStatus(picked, `No songs match “${query}”`)}
           />
         }
       />
@@ -298,37 +291,33 @@ export function AlbumListView({
         ratio={ratio}
         onRatio={setRatio}
         top={
-          albums.loading || albums.error ? (
-            <Loading error={albums.error} retry={albums.reload} />
-          ) : (
-            <ListView
-              storageKey="albums"
-              rows={albums.data ?? []}
-              columns={columns}
-              rowKey={(a) => a.id}
-              onSelectionChange={setChosen}
-              onActivate={(rows, i) => void withSongs([rows[i]!], (s) => player.play(s))}
-              onEnqueue={(sel) => void withSongs(sel, (s) => player.enqueue(s))}
-              onContextMenu={(e, sel) =>
-                openMenu(e, [
-                  { label: 'Play', onClick: () => void withSongs(sel, (s) => player.play(s)) },
-                  {
-                    label: 'Enqueue',
-                    onClick: () => void withSongs(sel, (s) => player.enqueue(s))
-                  },
-                  {
-                    label: 'Download for offline',
-                    onClick: () =>
-                      void withSongs(sel, (s) => {
-                        void window.skinamp.downloads.add(s)
-                        flash(`Downloading ${s.length} tracks`)
-                      })
-                  }
-                ])
-              }
-              empty="No albums"
-            />
-          )
+          <ListView
+            storageKey="albums"
+            rows={albums.data ?? []}
+            columns={columns}
+            rowKey={(a) => a.id}
+            onSelectionChange={setChosen}
+            onActivate={(rows, i) => void withSongs([rows[i]!], (s) => player.play(s))}
+            onEnqueue={(sel) => void withSongs(sel, (s) => player.enqueue(s))}
+            onContextMenu={(e, sel) =>
+              openMenu(e, [
+                { label: 'Play', onClick: () => void withSongs(sel, (s) => player.play(s)) },
+                {
+                  label: 'Enqueue',
+                  onClick: () => void withSongs(sel, (s) => player.enqueue(s))
+                },
+                {
+                  label: 'Download for offline',
+                  onClick: () =>
+                    void withSongs(sel, (s) => {
+                      void window.skinamp.downloads.add(s)
+                      flash(`Downloading ${s.length} tracks`)
+                    })
+                }
+              ])
+            }
+            empty={listStatus(albums, 'No albums')}
+          />
         }
         bottom={
           <TrackList
@@ -359,7 +348,6 @@ export function GenresView(): ReactNode {
         .map((g) => ({ id: g.value, label: g.value, detail: g.songCount ?? '' })),
     [genres.data]
   )
-  if (genres.loading || genres.error) return <Loading error={genres.error} retry={genres.reload} />
   const list = songs.data ?? []
   return (
     <>
@@ -373,6 +361,7 @@ export function GenresView(): ReactNode {
             items={items}
             selectedId={genre}
             onSelect={setGenre}
+            empty={listStatus(genres, 'No genres')}
           />
         }
         bottom={
