@@ -26,7 +26,7 @@ Log in with your server address, username and password. Skinamp encrypts the pas
 
 - **Media Library:** open it from Winamp's main menu or with Cmd/Ctrl+L. Browse artists and albums, recently added, recently played, most played, top rated, genres, favorites, random mixes and your playlists. Type in the search box to filter artists; press Enter to search your whole library. Double-click to play, or right-click to enqueue, add to a playlist, star, rate or download.
 - **Album Art:** open it from Winamp's main menu. It shows the current track's cover and keeps the picture square as you resize it.
-- **Skins:** import `.wsz` files in Media Library › Skins, by dropping them on the player, or by double-clicking them in Finder or Explorer. Skinamp reopens with your last skin.
+- **Skins:** browse classic skins at the [Winamp Skin Museum](https://skins.webamp.org/) and download the `.wsz` file of any you like. Import it in Media Library › Skins, by dropping it on the player, or by double-clicking it in Finder or Explorer. Skinamp reopens with your last skin.
 - **Window layout:** windows snap and dock to each other and to the screen edges. Drag the main window to move the whole player. Skinamp restores your layout, queue, volume and current track on launch.
 - **Size:** pick View › 1×, 1.5× or 2× Size, or press Cmd/Ctrl `+` and `-`. The setting enlarges the Winamp windows and leaves the library and Album Art at normal size.
 - **Keyboard:** Space plays and pauses from any window. In the library, the arrow keys move through the tree, panes and track list, Enter plays, Shift+Enter enqueues, and typing jumps to the first matching row.
