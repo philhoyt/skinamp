@@ -2,13 +2,16 @@ import { useState, type ReactNode } from 'react'
 import { naviUrl } from '@shared/ipc'
 import { useStore } from '../store'
 import type { PlayerController } from '../webamp-host'
+import { useLibrary } from './context'
 import { GenFrame } from './GenFrame'
 
 /**
  * Winamp's Album Art window: the current track's cover in a skinned frame.
- * It scales with the player, docks and snaps like the other windows.
+ * Like the library it stays at normal size when the player is scaled up; it
+ * docks and snaps like the other windows.
  */
 export function AlbumArt({ player }: { player: PlayerController }): ReactNode {
+  const { settings } = useLibrary()
   const { song } = useStore(player.nowPlaying)
   const [failed, setFailed] = useState<string | null>(null)
   const cover = song?.coverArt ?? song?.albumId
@@ -20,7 +23,7 @@ export function AlbumArt({ player }: { player: PlayerController }): ReactNode {
       title="ALBUM ART"
       player={player}
       store={player.albumArt}
-      zoom={1}
+      zoom={1 / settings.uiScale}
       min={{ width: 125, height: 140 }}
       square
       contentClassName="art-content"
