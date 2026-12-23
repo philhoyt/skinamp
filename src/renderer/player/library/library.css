@@ -281,9 +281,10 @@
   display: grid;
   cursor: default;
 }
+/* The playing row takes the playlist's color for the current track. Color
+   only: bold made the text wider and shifted the columns. */
 #ml-window .ml-row.current {
-  color: var(--gx-list-text-highlighted);
-  font-weight: bold;
+  color: var(--pl-current);
 }
 /* Many skins give selected text and its background the same color, so selected
    rows draw their text in the list background color instead. */
@@ -294,6 +295,11 @@
 #ml-window .ml-list-body:focus .ml-row.selected {
   background: var(--gx-list-text-selected-background);
   color: var(--gx-item-background);
+}
+/* Like the playlist, a selected row that is playing keeps the playing color. */
+#ml-window .ml-row.current.selected,
+#ml-window .ml-list-body:focus .ml-row.current.selected {
+  color: var(--pl-current);
 }
 #ml-window .ml-cell {
   padding: 0 4px;

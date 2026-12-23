@@ -57,6 +57,7 @@ export function GenFrame({
 }: Props): ReactNode {
   const win = useStore(store)
   const genex = useStore(player.genex)
+  const playingColor = useStore(player.playingColor)
   const focused = useStore(player.focused)
   const rootRef = useRef<HTMLDivElement>(null)
   const selected = focused === id
@@ -71,7 +72,8 @@ export function GenFrame({
     height: height * zoom,
     // Like Winamp, the focused window draws above the others.
     zIndex: selected ? 5 : -1,
-    ...genexVars(genex)
+    ...genexVars(genex),
+    '--pl-current': playingColor
   } as React.CSSProperties
 
   return (

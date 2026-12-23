@@ -33,6 +33,13 @@ export type GenExColors = NonNullable<
   ReturnType<WebampInstance['store']['getState']>['display']['skinGenExColors']
 >
 
+/** Webamp's own color for the playing track when a skin has no pledit.txt, as in its default skin. */
+const DEFAULT_PLAYING_COLOR = '#FFFFFF'
+
+function playlistCurrentColor(webamp: WebampInstance): string {
+  return webamp.store.getState().display.skinPlaylistStyle?.current ?? DEFAULT_PLAYING_COLOR
+}
+
 /** Default arrangement: main, EQ and playlist stacked; Milkdrop starts closed. */
 const DEFAULT_LAYOUT = {
   main: { position: { top: 0, left: 0 } },
@@ -83,6 +90,8 @@ export interface PlayerController {
   /** DOM id of the focused library-side window (Media Library, Album Art), or null. */
   focused: Store<string | null>
   genex: Store<GenExColors | null>
+  /** The skin's color for the playing track in the playlist (pledit.txt "Current"). */
+  playingColor: Store<string>
   play(songs: Song[], startIndex?: number): void
   enqueue(songs: Song[]): void
   /** Play when paused or stopped, pause when playing. */
@@ -149,7 +158,11 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   )
   const nowPlaying = new Store<NowPlaying>({ song: null, status: 'STOPPED' })
   const genex = new Store<GenExColors | null>(webamp.store.getState().display.skinGenExColors)
-  webamp.store.subscribe(() => genex.set(webamp.store.getState().display.skinGenExColors))
+  const playingColor = new Store(playlistCurrentColor(webamp))
+  webamp.store.subscribe(() => {
+    genex.set(webamp.store.getState().display.skinGenExColors)
+    playingColor.set(playlistCurrentColor(webamp))
+  })
 
   const albumArt = new Store<SavedLibraryWindow>(init.state.albumArt ?? DEFAULT_ALBUM_ART)
   // First open: dock it under the Winamp window stack.
@@ -329,6 +342,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     seek: (seconds) => webamp.seekToTime(seconds),
     focused,
     genex,
+    playingColor,
     play(songs, startIndex = 0) {
       if (!songs.length) return
       songs.forEach((s) => songsById.set(s.id, s))
