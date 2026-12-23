@@ -20,6 +20,9 @@ const WINDOW_SELECTOR = '#webamp .window, .sk-window'
 const MENU_SELECTOR = '#webamp-context-menu .context-menu'
 const RESIZE_SELECTOR = '#playlist-resize-target, #gen-resize-target'
 
+/** How far a press must travel before it counts as a drag. */
+const DRAG_THRESHOLD_PX = 3
+
 type Mode = 'fit' | 'expanding' | 'expanded' | 'native-drag'
 
 /**
@@ -78,6 +81,31 @@ export class WindowLayout {
     this.mode = 'expanded'
     this.sendHitRects()
     return off
+  }
+
+  /**
+   * Expands once a press turns into a drag, and resolves null when the button
+   * comes up first. Resizing the native window redraws every Winamp window (a
+   * visible flash on Windows), so a plain click must not trigger it.
+   */
+  expandOnDrag(e: { clientX: number; clientY: number }): Promise<{ x: number; y: number } | null> {
+    const { clientX, clientY } = e
+    return new Promise((resolve) => {
+      const done = (drag: boolean): void => {
+        window.removeEventListener('mousemove', onMove, true)
+        window.removeEventListener('mouseup', onUp, true)
+        window.removeEventListener('blur', onUp)
+        if (drag) void this.expand().then(resolve)
+        else resolve(null)
+      }
+      const onMove = (ev: MouseEvent): void => {
+        if (Math.hypot(ev.clientX - clientX, ev.clientY - clientY) >= DRAG_THRESHOLD_PX) done(true)
+      }
+      const onUp = (): void => done(false)
+      window.addEventListener('mousemove', onMove, true)
+      window.addEventListener('mouseup', onUp, true)
+      window.addEventListener('blur', onUp)
+    })
   }
 
   collapse(): void {
@@ -185,7 +213,8 @@ export class WindowLayout {
       metaKey: e.metaKey
     }
     const { clientX, clientY } = e
-    void this.expand().then((off) => {
+    void this.expandOnDrag(e).then((off) => {
+      if (!off) return
       if (!this.mouseDown) return this.collapse()
       const replay = new MouseEvent('mousedown', {
         ...init,
