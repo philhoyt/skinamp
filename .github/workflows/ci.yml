@@ -22,10 +22,13 @@ jobs:
       - run: npm run check
       - run: npx electron-vite build
 
-  # Drives the built app against the mock server. macOS because that is where
-  # the app ships; a Linux runner would also need a virtual display.
+  # Drives the built app against the mock server. Windows because the app ships
+  # there and a Linux runner would need a virtual display. GitHub's macOS arm64
+  # runners were often out of capacity: jobs queued for 15 minutes and were
+  # cancelled before any step ran.
   e2e:
-    runs-on: macos-latest
+    runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

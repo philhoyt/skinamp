@@ -83,7 +83,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await app?.close()
   mock?.kill()
-  if (userData) rmSync(userData, { recursive: true, force: true })
+  // Retries: on Windows the app can hold its files for a moment after it exits.
+  if (userData) rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 })
 
 test('logs in, plays an album and skips to the next track', async () => {
