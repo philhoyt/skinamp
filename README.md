@@ -37,7 +37,6 @@ Log in with your server address, username and password. Skinamp encrypts the pas
 ## Limits
 
 - Skinamp loads classic `.wsz` skins. Modern Winamp 3 and 5 skins (`.wal`) won't load.
-- The size setting enlarges Milkdrop too, because Webamp draws Milkdrop as one of its own windows.
 - While you drag the equalizer, playlist or library, the app window covers the display until you let go.
 - Skins you open with Webamp's own "Load Skin…" option disappear on restart. Import them in Media Library › Skins instead.
 
