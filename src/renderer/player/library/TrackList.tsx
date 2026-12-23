@@ -8,6 +8,7 @@ import { ListView, type Column } from './ListView'
 import { useMenu, type MenuItem } from './Menu'
 import { useNavigate } from './nav'
 import { usePrompt } from './Prompt'
+import { rateMenu, RatingStars } from './Rating'
 
 interface Props {
   songs: Song[]
@@ -97,14 +98,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
         label: allStarred ? 'Remove from favorites' : 'Add to favorites',
         onClick: () => void star(selected, !allStarred)
       },
-      {
-        label: 'Rate',
-        submenu: [5, 4, 3, 2, 1, 0].map((n) => ({
-          label: n ? '★'.repeat(n) : 'No rating',
-          checked: selected.length === 1 && ratingOf(first!) === n,
-          onClick: () => void rate(selected, n)
-        }))
-      },
+      rateMenu(selected.length === 1 ? ratingOf(first!) : null, (n) => void rate(selected, n)),
       allDownloaded
         ? {
             label: 'Remove download',
@@ -191,20 +185,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
       key: 'rating',
       label: 'Rating',
       width: '58px',
-      render: (s) => (
-        <span className="ml-rating">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <span
-              key={n}
-              className={n <= ratingOf(s) ? 'on' : ''}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => void rate([s], n === ratingOf(s) ? 0 : n)}
-            >
-              ★
-            </span>
-          ))}
-        </span>
-      ),
+      render: (s) => <RatingStars value={ratingOf(s)} onRate={(n) => void rate([s], n)} />,
       sortValue: (s) => ratingOf(s)
     },
     {

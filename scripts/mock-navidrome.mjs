@@ -81,6 +81,8 @@ const pub = (s) => {
   }
 }
 
+const pubAlbum = (a) => ({ ...a, userRating: ratings.get(a.id) })
+
 function wav(freq, seconds) {
   const rate = 8000,
     len = rate * seconds,
@@ -212,7 +214,7 @@ createServer((req, res) => {
       const a = artists.find((x) => x.id === id)
       return json(
         a
-          ? ok({ artist: { ...a, album: albums.filter((al) => al.artistId === id) } })
+          ? ok({ artist: { ...a, album: albums.filter((al) => al.artistId === id).map(pubAlbum) } })
           : err(70, 'Not found')
       )
     }
@@ -220,19 +222,18 @@ createServer((req, res) => {
       const a = albums.find((x) => x.id === id)
       return json(
         a
-          ? ok({ album: { ...a, song: songs.filter((s) => s.albumId === id).map(pub) } })
+          ? ok({ album: { ...pubAlbum(a), song: songs.filter((s) => s.albumId === id).map(pub) } })
           : err(70, 'Not found')
       )
     }
     case 'getAlbumList2': {
       const g = q.get('genre')
-      return json(
-        ok({
-          albumList2: {
-            album: Number(q.get('offset') ?? 0) > 0 ? [] : albums.filter((a) => !g || a.genre === g)
-          }
-        })
-      )
+      let list = albums.filter((a) => !g || a.genre === g).map(pubAlbum)
+      // Like Navidrome: only rated albums, best first.
+      if (q.get('type') === 'highest') {
+        list = list.filter((a) => a.userRating > 0).sort((a, b) => b.userRating - a.userRating)
+      }
+      return json(ok({ albumList2: { album: Number(q.get('offset') ?? 0) > 0 ? [] : list } }))
     }
     case 'getGenres':
       return json(
@@ -259,7 +260,7 @@ createServer((req, res) => {
         ok({
           searchResult3: {
             artist: artists.filter((a) => a.name.toLowerCase().includes(t)),
-            album: albums.filter((a) => a.name.toLowerCase().includes(t)),
+            album: albums.filter((a) => a.name.toLowerCase().includes(t)).map(pubAlbum),
             song: songs.filter((s) => s.title.toLowerCase().includes(t)).map(pub)
           }
         })
@@ -270,7 +271,7 @@ createServer((req, res) => {
         ok({
           starred2: {
             song: songs.filter((s) => starred.has(s.id)).map(pub),
-            album: albums.filter((a) => starred.has(a.id)),
+            album: albums.filter((a) => starred.has(a.id)).map(pubAlbum),
             artist: artists.filter((a) => starred.has(a.id))
           }
         })

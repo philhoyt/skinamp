@@ -7,6 +7,7 @@ import { useAsync } from '../hooks'
 import { ListView, type Column } from '../ListView'
 import { useMenu } from '../Menu'
 import { listStatus, PaneList, Split, TrackFooter } from '../parts'
+import { rateMenu, RatingStars } from '../Rating'
 import { TrackList } from '../TrackList'
 
 const ALL = '__all__'
@@ -14,6 +15,29 @@ const ALL = '__all__'
 async function songsOfAlbums(albums: Album[]): Promise<Song[]> {
   const full = await Promise.all(albums.map((a) => api.getAlbum(a.id)))
   return full.flatMap((a) => a.song ?? [])
+}
+
+/**
+ * Album ratings, shown at once and then saved to the server. The server's
+ * "Top Rated" list goes by these, not by track ratings.
+ */
+function useAlbumRatings(): {
+  ratingOf: (album: Album) => number
+  rate: (albums: Album[], value: number) => Promise<void>
+} {
+  const { flash } = useLibrary()
+  const [ratings, setRatings] = useState<Record<string, number>>({})
+  return {
+    ratingOf: (a) => ratings[a.id] ?? a.userRating ?? 0,
+    rate: async (list, value) => {
+      setRatings((m) => ({ ...m, ...Object.fromEntries(list.map((a) => [a.id, value])) }))
+      try {
+        await Promise.all(list.map((a) => api.setRating(a.id, value)))
+      } catch (e) {
+        flash(errorMessage(e))
+      }
+    }
+  }
 }
 
 /** Artist | Album panes over a track list: Winamp's "Audio" view. */
@@ -34,6 +58,7 @@ export function LibraryView({
   const [album, setAlbum] = useState<string>(albumId ?? ALL)
   const [ratio, setRatio] = useState(0.42)
   const [selected, setSelected] = useState<Song[]>([])
+  const { ratingOf, rate } = useAlbumRatings()
 
   useEffect(() => {
     setArtist(artistId ?? null)
@@ -125,7 +150,10 @@ export function LibraryView({
                           label: 'Add album to favorites',
                           onClick: () =>
                             void api.star({ albumId: id }).then(() => flash('Added to favorites'))
-                        }
+                        },
+                        ...albums
+                          .filter((a) => a.id === id)
+                          .map((a) => rateMenu(ratingOf(a), (n) => void rate([a], n)))
                       ]
                     : [])
                 ])
@@ -224,6 +252,7 @@ export function AlbumListView({
     () => (chosen.length ? songsOfAlbums(chosen) : Promise.resolve([])),
     [chosen]
   )
+  const { ratingOf, rate } = useAlbumRatings()
   useEffect(() => setChosen([]), [list])
 
   const columns: Column<Album>[] = [
@@ -273,6 +302,13 @@ export function AlbumListView({
       align: 'right',
       render: (a) => a.playCount ?? '',
       sortValue: (a) => a.playCount ?? 0
+    },
+    {
+      key: 'rating',
+      label: 'Rating',
+      width: '58px',
+      render: (a) => <RatingStars value={ratingOf(a)} onRate={(n) => void rate([a], n)} />,
+      sortValue: (a) => ratingOf(a)
     }
   ]
 
@@ -313,7 +349,8 @@ export function AlbumListView({
                       void window.skinamp.downloads.add(s)
                       flash(`Downloading ${s.length} tracks`)
                     })
-                }
+                },
+                rateMenu(sel.length === 1 ? ratingOf(sel[0]!) : null, (n) => void rate(sel, n))
               ])
             }
             empty={listStatus(albums, 'No albums')}
