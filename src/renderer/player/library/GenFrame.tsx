@@ -141,8 +141,9 @@ function startMove(
   e.preventDefault()
   const self = (e.currentTarget as HTMLElement).closest('.sk-window')
   const { clientX, clientY } = e
-  void player.layout.expand().then((off) => {
-    if (!player.layout.isMouseDown || !self) return
+  void player.layout.expandOnDrag(e).then((off) => {
+    if (!off) return
+    if (!player.layout.isMouseDown || !self) return player.layout.collapse()
     const box = self.getBoundingClientRect()
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
     const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
@@ -184,8 +185,9 @@ function startResize(
   e.stopPropagation()
   const self = (e.currentTarget as HTMLElement).closest('.sk-window')
   const { clientX, clientY } = e
-  void player.layout.expand().then((off) => {
-    if (!player.layout.isMouseDown || !self) return
+  void player.layout.expandOnDrag(e).then((off) => {
+    if (!off) return
+    if (!player.layout.isMouseDown || !self) return player.layout.collapse()
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
     const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
       .filter((el) => el !== self)
