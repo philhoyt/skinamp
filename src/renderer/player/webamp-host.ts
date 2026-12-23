@@ -2,12 +2,7 @@ import { scrollPositionFor, visibleRows } from './playlist-scroll'
 import { replayGainFactor } from '@shared/replaygain'
 import { installGapless, nextUrl } from './gapless'
 import Webamp from 'webamp/butterchurn'
-import {
-  songIdFromUrl,
-  type NowPlaying,
-  type PlaybackStatus,
-  type PlayerCommand
-} from '@shared/ipc'
+import { songIdFromUrl, type NowPlaying, type PlayerCommand } from '@shared/ipc'
 import type { SavedLibraryWindow, SavedWindow } from '@shared/bridge'
 import { ScrobbleTracker } from '@shared/scrobble'
 import type { Song } from '@shared/subsonic-types'
@@ -15,8 +10,23 @@ import { WindowLayout } from './layout'
 import { rectToBox, snapBox } from './snap'
 import { Store } from './store'
 import { songToTrack } from './tracks'
+import {
+  elementSource,
+  LOAD_DEFAULT_SKIN,
+  MAIN_WINDOW_ID,
+  MENU_LIST_SELECTOR,
+  MILKDROP_MENU_LABEL,
+  volumeNode,
+  webampActions,
+  WINDOW_SELECTOR,
+  windowElement,
+  windowKey,
+  type WebampInstance,
+  type WindowPositions
+} from './webamp-internals'
 
-type WebampInstance = InstanceType<typeof Webamp>
+/** Width of the main window; the first-run layout docks other windows beside it. */
+const MAIN_WINDOW_WIDTH = 275
 const bridge = window.skinamp
 
 export type GenExColors = NonNullable<
@@ -85,11 +95,9 @@ export interface PlayerController {
  * or null if this Webamp build has no audio graph we recognise.
  */
 function installReplayGain(webamp: WebampInstance): ((factor: number) => void) | null {
-  const media = (webamp as unknown as { media?: { _context?: AudioContext; _gainNode?: GainNode } })
-    .media
-  const context = media?._context
-  const volume = media?._gainNode
-  if (!context || !volume) return null
+  const node = volumeNode(webamp)
+  if (!node) return null
+  const { context, volume } = node
   const stage = context.createGain()
   volume.disconnect()
   volume.connect(stage)
@@ -121,13 +129,13 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     zIndex: 10,
     __customMiddlewares: [
       () => (next: (a: unknown) => unknown) => (action: unknown) => {
-        if ((action as { type?: string })?.type === 'LOAD_DEFAULT_SKIN')
+        if ((action as { type?: string })?.type === LOAD_DEFAULT_SKIN)
           void bridge.player.reportDefaultSkin()
         return next(action)
       }
     ]
   })
-  const dispatch = webamp.store.dispatch as (a: unknown) => void
+  const actions = webampActions(webamp)
 
   await webamp.renderWhenReady(container)
   webamp.setVolume(init.volume)
@@ -137,42 +145,19 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   // First run: dock the library to the right of the main window.
   const main = webamp.store.getState().windows.genWindows.main?.position ?? { x: 0, y: 0 }
   const library = new Store<SavedLibraryWindow>(
-    init.state.library ?? { ...DEFAULT_LIBRARY, x: main.x + 275, y: main.y }
+    init.state.library ?? { ...DEFAULT_LIBRARY, x: main.x + MAIN_WINDOW_WIDTH, y: main.y }
   )
   const nowPlaying = new Store<NowPlaying>({ song: null, status: 'STOPPED' })
   const genex = new Store<GenExColors | null>(webamp.store.getState().display.skinGenExColors)
   webamp.store.subscribe(() => genex.set(webamp.store.getState().display.skinGenExColors))
 
   const albumArt = new Store<SavedLibraryWindow>(init.state.albumArt ?? DEFAULT_ALBUM_ART)
-  // First open: dock it under the Winamp window stack (measured then, since
-  // Webamp's stored positions are not final until the window is fitted).
-  let artPlaced = !!init.state.albumArt
-  albumArt.subscribe(() => {
-    if (artPlaced || !albumArt.get().open) return
-    artPlaced = true
-    const rects = [...document.querySelectorAll('#webamp .window')]
-      .map((el) => el.getBoundingClientRect())
-      .filter((r) => r.width > 0)
-    const m = document.getElementById('main-window')?.getBoundingClientRect()
-    if (!m || !rects.length) return
-    const bottom = Math.max(...rects.filter((r) => r.left === m.left).map((r) => r.bottom))
-    albumArt.set((w) => ({ ...w, x: Math.round(m.left), y: Math.round(bottom) }))
-  })
+  // First open: dock it under the Winamp window stack.
+  if (!init.state.albumArt) placeOnFirstOpen(albumArt, 0)
 
   // Lyrics opens beside that spot the first time, so the two don't overlap.
   const lyrics = new Store<SavedLibraryWindow>(init.state.lyrics ?? DEFAULT_LYRICS)
-  let lyricsPlaced = !!init.state.lyrics
-  lyrics.subscribe(() => {
-    if (lyricsPlaced || !lyrics.get().open) return
-    lyricsPlaced = true
-    const rects = [...document.querySelectorAll('#webamp .window')]
-      .map((el) => el.getBoundingClientRect())
-      .filter((r) => r.width > 0)
-    const m = document.getElementById('main-window')?.getBoundingClientRect()
-    if (!m || !rects.length) return
-    const bottom = Math.max(...rects.filter((r) => r.left === m.left).map((r) => r.bottom))
-    lyrics.set((w) => ({ ...w, x: Math.round(m.left + 275), y: Math.round(bottom) }))
-  })
+  if (!init.state.lyrics) placeOnFirstOpen(lyrics, MAIN_WINDOW_WIDTH)
 
   // Window focus, like Winamp: the clicked window is selected and drawn on top.
   const focused = new Store<string | null>(null)
@@ -180,9 +165,9 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     'mousedown',
     (e) => {
       const id = (e.target as Element | null)?.closest?.('.sk-window')?.id ?? null
-      if (id === null && !(e.target as Element | null)?.closest?.('#webamp .window')) return
+      if (id === null && !(e.target as Element | null)?.closest?.(WINDOW_SELECTOR)) return
       focused.set(id)
-      if (id) dispatch({ type: 'SET_FOCUSED_WINDOW', window: null })
+      if (id) actions.clearFocus()
     },
     true
   )
@@ -214,11 +199,13 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     void bridge.log('player', 'replay gain unavailable: unexpected Webamp audio graph')
 
   // Gapless: keep the engine told which track follows the current one.
-  const gapless = installGapless((webamp as unknown as { media?: unknown }).media, (leadMs) =>
-    bridge.log(
-      'player',
-      `gapless hand-over: next track was started ${Math.round(leadMs)} ms before Webamp asked for it`
-    )
+  const gapless = installGapless(
+    elementSource(webamp),
+    (leadMs) =>
+      void bridge.log(
+        'player',
+        `gapless hand-over: next track was started ${Math.round(leadMs)} ms before Webamp asked for it`
+      )
   )
   if (gapless) {
     const tellNext = (): void => {
@@ -251,7 +238,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
       visibleRows(state.windows.genWindows.playlist?.size?.[1] ?? 0),
       state.display.playlistScrollPosition
     )
-    if (position !== null) webamp.store.dispatch({ type: 'SET_PLAYLIST_SCROLL_POSITION', position })
+    if (position !== null) actions.scrollPlaylist(position)
   })
   let replayGainMode = (await bridge.settings.get()).replayGain
   const applyReplayGain = (): void =>
@@ -262,7 +249,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   })
 
   webamp.onTrackDidChange((info) => {
-    const status = webamp.getMediaStatus() as PlaybackStatus
+    const status = webamp.getMediaStatus()
     // Webamp reports "no track" whenever playback isn't running. A paused or
     // stopped track is still the current one: keep it for Lyrics and Album Art.
     if (!info && webamp.store.getState().playlist.currentTrack !== null) {
@@ -285,7 +272,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   applyReplayGain()
 
   setInterval(() => {
-    const status = (webamp.getMediaStatus() ?? 'STOPPED') as PlaybackStatus
+    const status = webamp.getMediaStatus() ?? 'STOPPED'
     if (status !== nowPlaying.get().status) report({ status })
     if (status === 'PLAYING') {
       const done = tracker.tick(1)
@@ -387,7 +374,7 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
         return
       case 'setSkin':
         if (cmd.url) webamp.setSkinFromUrl(cmd.url)
-        else dispatch({ type: 'LOAD_DEFAULT_SKIN' })
+        else actions.loadDefaultSkin()
         return
       case 'library':
         library.set((l) => ({ ...l, open: cmd.open ?? !l.open }))
@@ -402,29 +389,45 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
 }
 
 /**
+ * The first time one of our windows opens, docks it under the stack of Winamp
+ * windows that share the main window's left edge, `dx` pixels to the right.
+ * Measured at that moment: Webamp's stored positions are not final until the
+ * native window has been fitted.
+ */
+function placeOnFirstOpen(store: Store<SavedLibraryWindow>, dx: number): void {
+  let placed = false
+  store.subscribe(() => {
+    if (placed || !store.get().open) return
+    placed = true
+    const rects = [...document.querySelectorAll(WINDOW_SELECTOR)]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+    const m = document.getElementById(MAIN_WINDOW_ID)?.getBoundingClientRect()
+    if (!m || !rects.length) return
+    const bottom = Math.max(...rects.filter((r) => r.left === m.left).map((r) => r.bottom))
+    store.set((w) => ({ ...w, x: Math.round(m.left + dx), y: Math.round(bottom) }))
+  })
+}
+
+/**
  * Webamp snaps a dragged window to its own windows only. Snap it to the Media
  * Library and Album Art as well, with the same rules: after each step of a
  * drag, nudge the window onto any frame edge within reach.
  */
 function snapToFrames(webamp: WebampInstance): void {
-  const dispatch = webamp.store.dispatch as (a: unknown) => void
-  type Positions = Record<string, { x: number; y: number }>
-  const positions = (): Positions =>
+  const actions = webampActions(webamp)
+  const positions = (): WindowPositions =>
     Object.fromEntries(
       Object.entries(webamp.store.getState().windows.genWindows).map(([k, w]) => [k, w.position])
     )
-  const elementFor = (key: string): Element | null =>
-    document.getElementById(`${key}-window`) ??
-    (key === 'milkdrop' ? document.querySelector('#webamp .window:not([id])') : null)
 
   // The main window drags the native window instead, so only the others count.
   let dragged: string | null = null
   document.addEventListener(
     'mousedown',
     (e) => {
-      const win = (e.target as Element | null)?.closest?.('#webamp .window')
-      if (!win || win.id === 'main-window') dragged = null
-      else dragged = win.id ? win.id.replace(/-window$/, '') : 'milkdrop'
+      const win = (e.target as Element | null)?.closest?.(WINDOW_SELECTOR)
+      dragged = !win || win.id === MAIN_WINDOW_ID ? null : windowKey(win)
     },
     true
   )
@@ -442,7 +445,7 @@ function snapToFrames(webamp: WebampInstance): void {
       (k) => before[k] && (before[k].x !== next[k]!.x || before[k].y !== next[k]!.y)
     )
     if (moved.length !== 1 || moved[0] !== dragged) return
-    const el = elementFor(dragged)
+    const el = windowElement(dragged)
     const frames = [...document.querySelectorAll('.sk-window')]
       .map((f) => rectToBox(f.getBoundingClientRect()))
       .filter((b) => b.width > 0)
@@ -452,11 +455,7 @@ function snapToFrames(webamp: WebampInstance): void {
     const snapped = snapBox(box, frames)
     if (snapped.x === box.x && snapped.y === box.y) return
     applying = true
-    dispatch({
-      type: 'UPDATE_WINDOW_POSITIONS',
-      positions: { [dragged]: { x: snapped.x, y: snapped.y } },
-      absolute: true
-    })
+    actions.moveWindows({ [dragged]: { x: snapped.x, y: snapped.y } })
     applying = false
     prev = positions()
   })
@@ -468,9 +467,9 @@ function snapToFrames(webamp: WebampInstance): void {
  */
 function addWindowMenuItems(items: { label: string; store: Store<SavedLibraryWindow> }[]): void {
   new MutationObserver(() => {
-    for (const menu of document.querySelectorAll('#webamp-context-menu ul.context-menu')) {
+    for (const menu of document.querySelectorAll(MENU_LIST_SELECTOR)) {
       if (menu.querySelector(':scope > li[data-sk]')) continue
-      const milkdrop = [...menu.children].find((li) => li.textContent === 'Milkdrop')
+      const milkdrop = [...menu.children].find((li) => li.textContent === MILKDROP_MENU_LABEL)
       if (!milkdrop) continue
       let after: Element = milkdrop
       for (const { label, store } of items) {
@@ -539,18 +538,16 @@ function restoreWindows(
   saved: Record<string, SavedWindow> | undefined
 ): void {
   if (!saved) return
-  const dispatch = webamp.store.dispatch as (a: unknown) => void
-  const positions: Record<string, { x: number; y: number }> = {}
+  const actions = webampActions(webamp)
+  const positions: WindowPositions = {}
   for (const [id, w] of Object.entries(saved)) positions[id] = { x: w.x, y: w.y }
-  dispatch({ type: 'UPDATE_WINDOW_POSITIONS', positions, absolute: true })
+  actions.moveWindows(positions)
   const current = webamp.store.getState().windows.genWindows
   for (const [id, w] of Object.entries(saved)) {
     const live = current[id]
     if (!live) continue
-    if (w.size && live.canResize)
-      dispatch({ type: 'WINDOW_SIZE_CHANGED', windowId: id, size: w.size })
-    if (live.open !== w.open) dispatch({ type: 'TOGGLE_WINDOW', windowId: id })
-    if (live.canShade && !!live.shade !== !!w.shade)
-      dispatch({ type: 'TOGGLE_WINDOW_SHADE_MODE', windowId: id })
+    if (w.size && live.canResize) actions.resizeWindow(id, w.size)
+    if (live.open !== w.open) actions.toggleWindow(id)
+    if (live.canShade && !!live.shade !== !!w.shade) actions.toggleShade(id)
   }
 }

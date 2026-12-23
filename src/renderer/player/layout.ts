@@ -1,7 +1,18 @@
 import type { SavedLibraryWindow } from '@shared/bridge'
 import type { Store } from './store'
-
-type Dispatch = (action: unknown) => void
+import {
+  DRAGGABLE_CLASS,
+  MAIN_WINDOW_ID,
+  MENU_HOST_ID,
+  MENU_SELECTOR,
+  RESIZE_SELECTOR,
+  WINDOW_SELECTOR as WEBAMP_WINDOW_SELECTOR,
+  // Every visible Winamp-style window; the native window hugs their union.
+  ALL_WINDOWS_SELECTOR as WINDOW_SELECTOR,
+  webampActions,
+  type WebampActions,
+  type WindowPositions
+} from './webamp-internals'
 
 interface WebampLike {
   store: {
@@ -15,10 +26,6 @@ interface WebampLike {
 }
 
 const bridge = window.skinamp
-/** Elements that are visible Winamp windows; the native window hugs their union. */
-const WINDOW_SELECTOR = '#webamp .window, .sk-window'
-const MENU_SELECTOR = '#webamp-context-menu .context-menu'
-const RESIZE_SELECTOR = '#playlist-resize-target, #gen-resize-target'
 
 /** How far a press must travel before it counts as a drag. */
 const DRAG_THRESHOLD_PX = 3
@@ -41,13 +48,13 @@ export class WindowLayout {
   private lastHitRects = ''
   private mouseDown = false
   private readonly synthetic = new WeakSet<Event>()
-  private readonly dispatch: Dispatch
+  private readonly actions: WebampActions
 
   constructor(
     private readonly webamp: WebampLike,
     private readonly frames: Store<SavedLibraryWindow>[]
   ) {
-    this.dispatch = webamp.store.dispatch as Dispatch
+    this.actions = webampActions(webamp)
     webamp.store.subscribe(() => this.scheduleFit())
     for (const f of frames) f.subscribe(() => this.scheduleFit())
     document.addEventListener('mousedown', (e) => this.onMouseDown(e), true)
@@ -167,11 +174,11 @@ export class WindowLayout {
   private shiftAll(dx: number, dy: number): void {
     if (!dx && !dy) return
     const { genWindows } = this.webamp.store.getState().windows
-    const positions: Record<string, { x: number; y: number }> = {}
+    const positions: WindowPositions = {}
     for (const [id, w] of Object.entries(genWindows)) {
       positions[id] = { x: w.position.x + dx, y: w.position.y + dy }
     }
-    this.dispatch({ type: 'UPDATE_WINDOW_POSITIONS', positions, absolute: true })
+    this.actions.moveWindows(positions)
     for (const f of this.frames) f.set((w) => ({ ...w, x: w.x + dx, y: w.y + dy }))
   }
 
@@ -182,13 +189,13 @@ export class WindowLayout {
     this.mouseDown = true
     if (e.button !== 0) return
     const target = e.target as HTMLElement
-    const inWebamp = !!target.closest('#webamp .window')
+    const inWebamp = !!target.closest(WEBAMP_WINDOW_SELECTOR)
     if (!inWebamp) return
     const isResize = !!target.closest(RESIZE_SELECTOR)
     const dragEl = draggableFor(target)
     if (!dragEl && !isResize) return
 
-    if (dragEl && target.closest('#main-window')) {
+    if (dragEl && target.closest(`#${MAIN_WINDOW_ID}`)) {
       // Main window: move the whole player natively, like docked Winamp windows.
       e.stopImmediatePropagation()
       e.preventDefault()
@@ -241,7 +248,7 @@ export class WindowLayout {
 
   private onDomChange(): void {
     const menu = document.querySelector<HTMLElement>(MENU_SELECTOR)
-    const host = document.getElementById('webamp-context-menu')
+    const host = document.getElementById(MENU_HOST_ID)
     if (menu && this.mode === 'fit') {
       void this.expand().then((off) => {
         // The menu was placed in the old coordinates; move it with the content.
@@ -286,9 +293,9 @@ export class WindowLayout {
  * graphic) do nothing. Treat those as presses on their draggable parent.
  */
 function draggableFor(target: HTMLElement): HTMLElement | null {
-  if (target.classList.contains('draggable')) return target
+  if (target.classList.contains(DRAGGABLE_CLASS)) return target
   const parent = target.parentElement
-  if (!target.id && !target.className && parent?.classList.contains('draggable')) return parent
+  if (!target.id && !target.className && parent?.classList.contains(DRAGGABLE_CLASS)) return parent
   return null
 }
 
