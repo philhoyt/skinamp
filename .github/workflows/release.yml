@@ -1,6 +1,16 @@
 name: Release
 
 # Push a tag like v0.2.0 (npm version 0.2.0 && git push --follow-tags).
+# Builds both installers and publishes them as a GitHub release.
+#
+# Builds are signed when these repository secrets exist. Without them the
+# Windows installer is unsigned and the Mac app is ad-hoc signed.
+#   MAC_CSC_LINK, MAC_CSC_KEY_PASSWORD
+#     Developer ID Application certificate as a base64 .p12, and its password.
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+#     Notarization. Needs the Mac certificate.
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD
+#     Windows code signing certificate and its password.
 on:
   push:
     tags: ['v*']

@@ -65,25 +65,6 @@ npm run build:mac   # universal DMG in dist/
 npm run build:win   # x64 + Arm installer in dist/; you can build it on macOS
 ```
 
-## Releases
-
-Tag a version and push it. GitHub Actions builds both installers and publishes them as a release:
-
-```bash
-npm version 0.2.0
-git push --follow-tags
-```
-
-The workflow stops if the tag doesn't match the version in `package.json`.
-
-The workflow signs builds when you add these repository secrets. Without them you get an unsigned Windows installer and an ad-hoc signed Mac app.
-
-| Secrets                                                    | Use                                                                       |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`                     | Developer ID Application certificate as a base64 `.p12`, and its password |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Notarization. Needs the Mac certificate.                                  |
-| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | Windows code signing certificate and its password                         |
-
 ## How it fits together
 
 ```
