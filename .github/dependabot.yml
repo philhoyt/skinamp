@@ -11,6 +11,9 @@ updates:
     ignore:
       # Gapless and ReplayGain use Webamp 2.3.1 internals; upgrade by hand.
       - dependency-name: webamp
+      # Follows the Node that Electron bundles (24 in Electron 45), not the newest.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
