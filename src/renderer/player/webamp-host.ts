@@ -1,3 +1,4 @@
+import { scrollPositionFor, visibleRows } from './playlist-scroll'
 import { replayGainFactor } from '@shared/replaygain'
 import { installGapless, nextUrl } from './gapless'
 import Webamp from 'webamp/butterchurn'
@@ -233,6 +234,23 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     tellNext()
     webamp.store.subscribe(tellNext)
   } else void bridge.log('player', 'gapless unavailable: unexpected Webamp audio source')
+  // Keep the playing track in view; shuffle would otherwise play rows the
+  // playlist is not showing.
+  let followed: number | null = null
+  webamp.store.subscribe(() => {
+    const state = webamp.store.getState()
+    const current = state.playlist.currentTrack
+    if (current === followed) return
+    followed = current
+    if (current === null) return
+    const position = scrollPositionFor(
+      state.playlist.trackOrder.indexOf(current),
+      state.playlist.trackOrder.length,
+      visibleRows(state.windows.genWindows.playlist?.size?.[1] ?? 0),
+      state.display.playlistScrollPosition
+    )
+    if (position !== null) webamp.store.dispatch({ type: 'SET_PLAYLIST_SCROLL_POSITION', position })
+  })
   let replayGainMode = (await bridge.settings.get()).replayGain
   const applyReplayGain = (): void =>
     replayGain?.(replayGainFactor(replayGainMode, nowPlaying.get().song?.replayGain))
