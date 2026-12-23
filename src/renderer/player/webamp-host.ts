@@ -210,6 +210,8 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   }
 
   const replayGain = installReplayGain(webamp)
+  if (!replayGain)
+    void bridge.log('player', 'replay gain unavailable: unexpected Webamp audio graph')
 
   // Gapless: keep the engine told which track follows the current one.
   const gapless = installGapless((webamp as unknown as { media?: unknown }).media, (leadMs) =>
