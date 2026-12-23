@@ -56,7 +56,7 @@ The repo includes a mock Subsonic server with two artists, two albums and a play
 node scripts/mock-navidrome.mjs
 ```
 
-`npm run check` runs the typecheck, lint and unit tests. GitHub Actions runs the same check on each push and pull request.
+`npm run check` runs the typecheck, lint and unit tests. `npm run test:e2e` builds the app and drives it against the mock server: it logs in, plays an album, skips a track, and checks that gapless playback and ReplayGain attached to Webamp. A Skinamp window opens for a few seconds, muted, with a temporary profile. GitHub Actions runs both on each push and pull request.
 
 To build installers on your machine:
 
@@ -96,6 +96,8 @@ src/main/
   index.ts             IPC, tray, menus, notifications
 src/renderer/player/
   webamp-host.ts       Webamp lifecycle, queue, scrobbling, persistence
+  webamp-internals.ts  everything used that Webamp does not document: private audio fields,
+                       Redux action names, DOM ids. Re-check this file when upgrading Webamp
   layout.ts            resizes the native window to fit the Winamp windows, and grows it to
                        the display while you drag a window or open a menu
   library/             Media Library and Album Art (React), mounted inside Webamp so the

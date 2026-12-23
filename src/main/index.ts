@@ -30,7 +30,7 @@ import type { Song } from '@shared/subsonic-types'
 import { DownloadManager } from './cache/downloads'
 import { ScrobbleQueue } from './cache/scrobble-queue'
 import { CredentialStore } from './credentials'
-import { JsonStore } from './json-store'
+import { JsonStore, setStoreReporter } from './json-store'
 import { errorText, log, logPath } from './log'
 import { handleNaviProtocol, registerNaviScheme } from './protocol'
 import { SkinLibrary } from './skins'
@@ -45,6 +45,9 @@ registerNaviScheme()
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 }
+
+// Before any store is made: an unreadable settings file must leave a trace.
+setStoreReporter((message) => log('store', message))
 
 const userData = app.getPath('userData')
 const settings = new JsonStore<Settings>(join(userData, 'settings.json'), DEFAULT_SETTINGS)
@@ -65,6 +68,9 @@ let nowPlaying: NowPlaying = { song: null, status: 'STOPPED' }
 const pendingSkinFiles: string[] = []
 
 // ---------- helpers ----------
+
+/** Electron's fetch (system proxy and certificates), in the shape SubsonicClient takes. */
+const netFetch = net.fetch.bind(net) as typeof fetch
 
 function broadcast(channel: string, ...args: unknown[]): void {
   for (const win of BrowserWindow.getAllWindows()) {
@@ -200,7 +206,7 @@ function registerIpc(): void {
 
   handle('session:login', async (_e, req: LoginRequest) => {
     const creds = { ...req, serverUrl: normalizeServerUrl(req.serverUrl) }
-    const candidate = new SubsonicClient(creds, net.fetch as typeof fetch)
+    const candidate = new SubsonicClient(creds, netFetch)
     await candidate.ping()
     credentials.save(creds)
     client = candidate
@@ -225,10 +231,10 @@ function registerIpc(): void {
   handle('api:call', async (_e, method: ApiMethod, args: unknown[]) => {
     if (!API_METHODS.includes(method)) throw new Error(`Method not allowed: ${method}`)
     if (!client) throw new Error('Not logged in')
-    const fn = client[method] as (...a: unknown[]) => Promise<unknown>
+    const fn = (client[method] as (...a: unknown[]) => Promise<unknown>).bind(client)
     const t0 = Date.now()
     try {
-      const result = await fn.apply(client, args)
+      const result = await fn(...args)
       const ms = Date.now() - t0
       if (ms > 2000) log('api', `${method} slow: ${ms} ms`)
       return result
@@ -377,7 +383,7 @@ app.on('activate', () => {
 
 void app.whenReady().then(() => {
   const saved = credentials.load()
-  if (saved) client = new SubsonicClient(saved, net.fetch as typeof fetch)
+  if (saved) client = new SubsonicClient(saved, netFetch)
 
   downloads = new DownloadManager(
     join(userData, 'cache'),

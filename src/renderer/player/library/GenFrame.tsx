@@ -3,6 +3,7 @@ import type { SavedLibraryWindow } from '@shared/bridge'
 import { useStore, type Store } from '../store'
 import { rectToBox, snapBox, snapEdges, type Box } from '../snap'
 import type { GenExColors, PlayerController } from '../webamp-host'
+import { ALL_WINDOWS_SELECTOR } from '../webamp-internals'
 
 /** gen.bmp frame thickness: what a window adds around its content area. */
 const CHROME = { width: 11 + 8, height: 20 + 14 }
@@ -146,7 +147,7 @@ function startMove(
     if (!player.layout.isMouseDown || !self) return player.layout.collapse()
     const box = self.getBoundingClientRect()
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
-    const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
+    const others = [...document.querySelectorAll<HTMLElement>(ALL_WINDOWS_SELECTOR)]
       .filter((el) => el !== self)
       .map((el) => rectToBox(el.getBoundingClientRect()))
       .filter((r) => r.width > 0)
@@ -189,7 +190,7 @@ function startResize(
     if (!off) return
     if (!player.layout.isMouseDown || !self) return player.layout.collapse()
     const start = { mx: clientX + off.x, my: clientY + off.y, ...store.get() }
-    const others = [...document.querySelectorAll<HTMLElement>('#webamp .window, .sk-window')]
+    const others = [...document.querySelectorAll<HTMLElement>(ALL_WINDOWS_SELECTOR)]
       .filter((el) => el !== self)
       .map((el) => rectToBox(el.getBoundingClientRect()))
       .filter((r) => r.width > 0)

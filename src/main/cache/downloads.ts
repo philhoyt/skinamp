@@ -151,7 +151,7 @@ export class DownloadManager extends EventEmitter {
       const len = Number(res.headers.get('content-length'))
       if (len > 0) entry.totalBytes = len
       let lastEmit = 0
-      const body = Readable.fromWeb(res.body as import('node:stream/web').ReadableStream)
+      const body = Readable.fromWeb(res.body)
       body.on('data', (chunk: Buffer) => {
         entry.bytes += chunk.length
         const now = Date.now()

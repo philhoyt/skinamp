@@ -6,7 +6,29 @@ import globals from 'globals'
 export default tseslint.config(
   { ignores: ['out/**', 'dist/**', 'node_modules/**'] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname }
+    }
+  },
+  {
+    rules: {
+      // Interfaces here ask for promise-returning functions that have nothing to await.
+      '@typescript-eslint/require-await': 'off',
+      // Event handlers may be async: a rejection reaches the unhandledrejection
+      // logger in src/renderer/player/diagnostics.ts.
+      '@typescript-eslint/no-misused-promises': [
+        'error',
+        { checksVoidReturn: { attributes: false, properties: false } }
+      ]
+    }
+  },
+  {
+    // Not part of a tsconfig project: lint without type information.
+    files: ['**/*.mjs', '*.config.*'],
+    ...tseslint.configs.disableTypeChecked
+  },
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },

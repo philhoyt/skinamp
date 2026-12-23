@@ -7,9 +7,10 @@
  * the moment the first one ends. Webamp then asks for that same track and is
  * handed the element that is already playing.
  *
- * It relies on Webamp 2.3.1 internals (`media._source`), so every step checks
- * what it needs and falls back to Webamp's normal playback if it is missing.
+ * It patches Webamp's private audio source (see webamp-internals.ts). Without
+ * one it installs nothing and Webamp plays the normal way.
  */
+import type { ElementSource } from './webamp-internals'
 
 /** Start preloading the next track this many seconds before the current one ends. */
 export const PRELOAD_LEAD_S = 20
@@ -24,15 +25,6 @@ const START_LEAD_MS = 12
 
 /** The media events Webamp's source listens for on its audio element. */
 const FORWARDED = ['suspend', 'durationchange', 'ended', 'timeupdate', 'error'] as const
-
-interface ElementSourceLike {
-  _audio: HTMLAudioElement
-  _context: AudioContext
-  _destination: AudioNode
-  loadUrl(url: string): Promise<void>
-  play(): Promise<void>
-  _setStatus(status: string): void
-}
 
 export interface PlaylistSnapshot {
   trackOrder: number[]
@@ -66,22 +58,11 @@ export interface Gapless {
 }
 
 export function installGapless(
-  media: unknown,
+  es: ElementSource | null,
   /** Called with how long the next track had been playing when Webamp asked for it. */
   onHandOver?: (leadMs: number) => void
 ): Gapless | null {
-  const source = (media as { _source?: Partial<ElementSourceLike> } | null)?._source
-  if (
-    !source?._audio ||
-    !source._context ||
-    !source._destination ||
-    typeof source.loadUrl !== 'function' ||
-    typeof source.play !== 'function' ||
-    typeof source._setStatus !== 'function'
-  ) {
-    return null
-  }
-  const es = source as ElementSourceLike
+  if (!es) return null
   // Webamp's listeners stay on its original element, which from here on only
   // relays events from whichever of the pair is playing.
   const bus = es._audio

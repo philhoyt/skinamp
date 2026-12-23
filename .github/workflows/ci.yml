@@ -21,3 +21,16 @@ jobs:
       - run: npm run format:check
       - run: npm run check
       - run: npx electron-vite build
+
+  # Drives the built app against the mock server. macOS because that is where
+  # the app ships; a Linux runner would also need a virtual display.
+  e2e:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e

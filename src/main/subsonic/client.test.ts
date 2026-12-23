@@ -42,7 +42,7 @@ describe('SubsonicClient', () => {
       const f = vi.fn(
         (_url: string, init?: RequestInit) =>
           new Promise<Response>((_, reject) =>
-            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error))
           )
       )
       const c = new SubsonicClient(creds, f as unknown as typeof fetch)
