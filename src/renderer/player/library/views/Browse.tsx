@@ -375,7 +375,7 @@ export function GenresView(): ReactNode {
   const [ratio, setRatio] = useState(0.4)
   const [selected, setSelected] = useState<Song[]>([])
   const songs = useAsync(
-    () => (genre ? api.getSongsByGenre(genre, 500) : Promise.resolve([])),
+    () => (genre ? api.getAllSongsByGenre(genre) : Promise.resolve([])),
     [genre]
   )
   const items = useMemo(
@@ -385,7 +385,9 @@ export function GenresView(): ReactNode {
         .map((g) => ({ id: g.value, label: g.value, detail: g.songCount ?? '' })),
     [genres.data]
   )
-  const list = songs.data ?? []
+  useEffect(() => setSelected([]), [genre])
+  // While a genre loads, `songs.data` still holds the one picked before it.
+  const list = useMemo(() => (songs.loading ? [] : (songs.data ?? [])), [songs.loading, songs.data])
   return (
     <>
       <Split

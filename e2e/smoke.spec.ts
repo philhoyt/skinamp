@@ -127,6 +127,20 @@ test('logs in, plays an album and skips to the next track', async () => {
     await expect.poll(diagnostics).toMatch(/\[player\] PLAYING s2 /)
   })
 
+  await test.step('a genre lists all its songs, past the 500-song request limit', async () => {
+    await page.locator('.ml-tree-item', { hasText: 'Genres' }).click()
+    await page.locator('.ml-row', { hasText: 'Electronic' }).click()
+    await expect(page.locator('.ml-status')).toHaveText(/^4 items/)
+
+    // The mock answers each Drone page slowly. Until the last one is in, the
+    // list must not keep showing (or playing) the genre picked before.
+    await page.locator('.ml-row', { hasText: 'Drone' }).click()
+    await expect(page.locator('.ml-status')).toHaveText(/^0 items/)
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
+
+    await expect(page.locator('.ml-status')).toHaveText(/^1203 items/)
+  })
+
   await test.step('nothing failed along the way', () => {
     expect(pageErrors).toEqual([])
     const log = diagnostics()
