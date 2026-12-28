@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import {
+  GENRE_PAGE_SIZE,
   REQUEST_TIMEOUT_MS,
   SubsonicApiError,
   SubsonicClient,
@@ -67,6 +68,48 @@ describe('SubsonicClient', () => {
     expect(await c.getGenres()).toEqual([{ value: 'Rock' }])
     const url = new URL((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string)
     expect(url.origin + url.pathname).toBe('https://music.example.com/rest/getGenres')
+  })
+
+  describe('getAllSongsByGenre', () => {
+    /** A server holding `total` songs in one genre. */
+    function genreServer(total: number, honorOffset = true) {
+      const library = Array.from({ length: total }, (_, i) => ({ id: `s${i}`, title: `Song ${i}` }))
+      return vi.fn(async (input: string) => {
+        const q = new URL(input).searchParams
+        const offset = honorOffset ? Number(q.get('offset')) : 0
+        const song = library.slice(offset, offset + Number(q.get('count')))
+        return new Response(
+          JSON.stringify({ 'subsonic-response': { status: 'ok', songsByGenre: { song } } })
+        )
+      })
+    }
+
+    it('pages past the 500-song request limit', async () => {
+      const f = genreServer(GENRE_PAGE_SIZE * 2 + 7)
+      const c = new SubsonicClient(creds, f as unknown as typeof fetch)
+      const songs = await c.getAllSongsByGenre('Rock')
+      expect(songs).toHaveLength(GENRE_PAGE_SIZE * 2 + 7)
+      expect(new Set(songs.map((s) => s.id)).size).toBe(songs.length)
+      expect(f.mock.calls.map((call) => new URL(call[0]).searchParams.get('offset'))).toEqual([
+        '0',
+        '500',
+        '1000'
+      ])
+    })
+
+    it('asks once more when the genre is an exact multiple of the page size', async () => {
+      const f = genreServer(GENRE_PAGE_SIZE)
+      const c = new SubsonicClient(creds, f as unknown as typeof fetch)
+      expect(await c.getAllSongsByGenre('Rock')).toHaveLength(GENRE_PAGE_SIZE)
+      expect(f).toHaveBeenCalledTimes(2)
+    })
+
+    it('stops when a server ignores the offset', async () => {
+      const f = genreServer(GENRE_PAGE_SIZE * 2, false)
+      const c = new SubsonicClient(creds, f as unknown as typeof fetch)
+      expect(await c.getAllSongsByGenre('Rock')).toHaveLength(GENRE_PAGE_SIZE)
+      expect(f).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('throws SubsonicApiError on failed status', async () => {

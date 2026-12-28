@@ -62,6 +62,20 @@ for (const al of albums) {
     })
   }
 }
+// A genre bigger than one getSongsByGenre page (500), on no album.
+const DRONE_SONGS = 1203
+for (let i = 1; i <= DRONE_SONGS; i++) {
+  songs.push({
+    id: `d${i}`,
+    title: `Drone ${i}`,
+    artist: 'Long Tail',
+    genre: 'Drone',
+    duration: 40,
+    suffix: 'wav',
+    contentType: 'audio/wav',
+    freq: 110
+  })
+}
 for (const al of albums) {
   const s = songs.filter((x) => x.albumId === al.id)
   al.songCount = s.length
@@ -240,20 +254,26 @@ createServer((req, res) => {
         ok({
           genres: {
             genre: [
+              { value: 'Drone', songCount: DRONE_SONGS, albumCount: 0 },
               { value: 'Electronic', songCount: 4, albumCount: 1 },
               { value: 'Rock', songCount: 4, albumCount: 1 }
             ]
           }
         })
       )
-    case 'getRandomSongs':
+    case 'getRandomSongs': {
+      const shuffled = [...songs].sort(() => Math.random() - 0.5)
       return json(
-        ok({ randomSongs: { song: [...songs].sort(() => Math.random() - 0.5).map(pub) } })
+        ok({ randomSongs: { song: shuffled.slice(0, Number(q.get('size') ?? 10)).map(pub) } })
       )
-    case 'getSongsByGenre':
-      return json(
-        ok({ songsByGenre: { song: songs.filter((s) => s.genre === q.get('genre')).map(pub) } })
-      )
+    }
+    case 'getSongsByGenre': {
+      // Like Subsonic: 10 by default, never more than 500 in one answer.
+      const count = Math.min(Number(q.get('count') ?? 10), 500)
+      const offset = Number(q.get('offset') ?? 0)
+      const inGenre = songs.filter((s) => s.genre === q.get('genre'))
+      return json(ok({ songsByGenre: { song: inGenre.slice(offset, offset + count).map(pub) } }))
+    }
     case 'search3': {
       const t = (q.get('query') ?? '').toLowerCase()
       return json(

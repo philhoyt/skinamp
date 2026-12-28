@@ -127,6 +127,12 @@ test('logs in, plays an album and skips to the next track', async () => {
     await expect.poll(diagnostics).toMatch(/\[player\] PLAYING s2 /)
   })
 
+  await test.step('a genre lists all its songs, past the 500-song request limit', async () => {
+    await page.locator('.ml-tree-item', { hasText: 'Genres' }).click()
+    await page.locator('.ml-row', { hasText: 'Drone' }).click()
+    await expect(page.locator('.ml-status')).toContainText('1203 items')
+  })
+
   await test.step('nothing failed along the way', () => {
     expect(pageErrors).toEqual([])
     const log = diagnostics()

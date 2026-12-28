@@ -375,7 +375,7 @@ export function GenresView(): ReactNode {
   const [ratio, setRatio] = useState(0.4)
   const [selected, setSelected] = useState<Song[]>([])
   const songs = useAsync(
-    () => (genre ? api.getSongsByGenre(genre, 500) : Promise.resolve([])),
+    () => (genre ? api.getAllSongsByGenre(genre) : Promise.resolve([])),
     [genre]
   )
   const items = useMemo(
