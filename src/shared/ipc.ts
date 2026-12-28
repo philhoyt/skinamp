@@ -9,7 +9,6 @@ export const API_METHODS = [
   'getAlbumList2',
   'getGenres',
   'getSongsByGenre',
-  'getAllSongsByGenre',
   'getRandomSongs',
   'getSong',
   'search3',

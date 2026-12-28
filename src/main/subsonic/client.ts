@@ -29,8 +29,6 @@ export type Params = Record<string, Param>
 
 /** How long a single API request may take before it fails. */
 export const REQUEST_TIMEOUT_MS = 15_000
-/** The most songs getSongsByGenre returns in one request (Subsonic API limit). */
-export const GENRE_PAGE_SIZE = 500
 
 export class SubsonicApiError extends Error {
   constructor(
@@ -159,20 +157,6 @@ export class SubsonicClient {
       offset
     })
     return r.songsByGenre?.song ?? []
-  }
-
-  /** Every song in a genre. The server caps one request at 500, so this pages through. */
-  async getAllSongsByGenre(genre: string): Promise<Song[]> {
-    const all: Song[] = []
-    const seen = new Set<string>()
-    for (;;) {
-      const page = await this.getSongsByGenre(genre, GENRE_PAGE_SIZE, all.length)
-      // A server that ignores the offset would send the same page forever.
-      const fresh = page.filter((s) => !seen.has(s.id))
-      for (const s of fresh) seen.add(s.id)
-      all.push(...fresh)
-      if (page.length < GENRE_PAGE_SIZE || !fresh.length) return all
-    }
   }
 
   async getRandomSongs(size = 50, genre?: string): Promise<Song[]> {

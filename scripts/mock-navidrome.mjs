@@ -64,6 +64,7 @@ for (const al of albums) {
 }
 // A genre bigger than one getSongsByGenre page (500), on no album.
 const DRONE_SONGS = 1203
+const DRONE_PAGE_DELAY_MS = 300
 for (let i = 1; i <= DRONE_SONGS; i++) {
   songs.push({
     id: `d${i}`,
@@ -272,7 +273,10 @@ createServer((req, res) => {
       const count = Math.min(Number(q.get('count') ?? 10), 500)
       const offset = Number(q.get('offset') ?? 0)
       const inGenre = songs.filter((s) => s.genre === q.get('genre'))
-      return json(ok({ songsByGenre: { song: inGenre.slice(offset, offset + count).map(pub) } }))
+      const page = ok({ songsByGenre: { song: inGenre.slice(offset, offset + count).map(pub) } })
+      // The big genre answers slowly, so a test can see the list while it loads.
+      if (q.get('genre') === 'Drone') return void setTimeout(() => json(page), DRONE_PAGE_DELAY_MS)
+      return json(page)
     }
     case 'search3': {
       const t = (q.get('query') ?? '').toLowerCase()

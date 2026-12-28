@@ -1,4 +1,5 @@
 import type { ApiMethod } from '@shared/ipc'
+import { allPages } from '@shared/paging'
 import type {
   Album,
   AlbumListType,
@@ -45,7 +46,9 @@ export const api = {
   getGenres: () => call<Genre[]>('getGenres'),
   getSongsByGenre: (genre: string, count = 200, offset = 0) =>
     call<Song[]>('getSongsByGenre', genre, count, offset),
-  getAllSongsByGenre: (genre: string) => call<Song[]>('getAllSongsByGenre', genre),
+  /** Every song in a genre: one call per page, so each page gets its own timeout. */
+  getAllSongsByGenre: (genre: string) =>
+    allPages((count, offset) => call<Song[]>('getSongsByGenre', genre, count, offset)),
   getRandomSongs: (size = 50, genre?: string) => call<Song[]>('getRandomSongs', size, genre),
   search3: (query: string, count = 30) => call<SearchResult3>('search3', query, count),
   getStarred2: () => call<Starred2>('getStarred2'),
