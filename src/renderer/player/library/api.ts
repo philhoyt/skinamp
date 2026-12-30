@@ -1,5 +1,5 @@
 import type { ApiMethod } from '@shared/ipc'
-import { allPages } from '@shared/paging'
+import { songsOfGenre } from '@shared/genre'
 import type {
   Album,
   AlbumListType,
@@ -46,9 +46,24 @@ export const api = {
   getGenres: () => call<Genre[]>('getGenres'),
   getSongsByGenre: (genre: string, count = 200, offset = 0) =>
     call<Song[]>('getSongsByGenre', genre, count, offset),
-  /** Every song in a genre: one call per page, so each page gets its own timeout. */
-  getAllSongsByGenre: (genre: string) =>
-    allPages((count, offset) => call<Song[]>('getSongsByGenre', genre, count, offset)),
+  /**
+   * Every song in a genre: one call per page, so each page gets its own timeout.
+   * Albums that carry the genre as an album tag only are opened for their songs.
+   */
+  getAllSongsByGenre: async (genre: string) => {
+    const { songs, viaAlbums, added } = await songsOfGenre({
+      songs: (count, offset) => call<Song[]>('getSongsByGenre', genre, count, offset),
+      albums: (count, offset) => call<Album[]>('getAlbumList2', 'byGenre', count, offset, genre),
+      albumSongs: async (id) => (await call<AlbumWithSongs>('getAlbum', id)).song ?? []
+    })
+    if (viaAlbums) {
+      void window.skinamp.log(
+        'library',
+        `genre "${genre}": read ${added} songs from ${viaAlbums} albums with no tagged song`
+      )
+    }
+    return songs
+  },
   getRandomSongs: (size = 50, genre?: string) => call<Song[]>('getRandomSongs', size, genre),
   search3: (query: string, count = 30) => call<SearchResult3>('search3', query, count),
   getStarred2: () => call<Starred2>('getStarred2'),
