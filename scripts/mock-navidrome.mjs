@@ -316,6 +316,8 @@ createServer((req, res) => {
         for (const v of q.getAll(k)) endpoint === 'star' ? starred.add(v) : starred.delete(v)
       return json(ok())
     case 'setRating':
+      // One song the server will not rate, so a test can see a refused change undone.
+      if (id === 's1') return json(err(0, 'Rating refused'))
       ratings.set(id, Number(q.get('rating')))
       return json(ok())
     case 'scrobble':

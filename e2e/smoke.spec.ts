@@ -198,6 +198,145 @@ test('logs in, plays an album and skips to the next track', async () => {
     await expect(page.locator('.ml-dialog')).toHaveCount(0)
   })
 
+  await test.step('track actions work from the player with the Media Library closed', async () => {
+    type Call = { endpoint: string; params: Record<string, string> }
+    const calls = async (endpoint: string): Promise<Record<string, string>[]> => {
+      const log = (await (await fetch(`${serverUrl}/rest/__log`)).json()) as Call[]
+      return log.filter((e) => e.endpoint === endpoint).map((e) => e.params)
+    }
+    const setLibraryOpen = (open: boolean): Promise<void> =>
+      app.evaluate(({ BrowserWindow }, isOpen) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          win.webContents.send('player:command', { type: 'library', open: isOpen })
+        }
+      }, open)
+    const menu = page.locator('#webamp-context-menu')
+    const item = (name: string) => menu.getByText(name, { exact: true })
+    // An item with a submenu: its text includes the submenu's.
+    const parent = (name: string) => menu.locator('li.parent', { hasText: name }).first()
+    // Webamp closes its menu on any click; one on the page itself changes nothing else.
+    const closeMenu = async (): Promise<void> => {
+      await page.evaluate('document.body.click()')
+      await expect(menu.locator('li')).toHaveCount(0)
+    }
+    // The queue is the Pure Tones album (s1 to s4); s2 is playing.
+    const row = (title: string) =>
+      page.locator('#playlist-window .track-cell', { hasText: title }).first()
+    const prompt = page.locator('#sk-prompt')
+
+    // The app window shrinks to the Winamp windows once the library is gone.
+    // Page code as text: this file is type-checked without the DOM types.
+    const width = (): Promise<number> => page.evaluate<number>('window.innerWidth')
+    const withLibrary = await width()
+    await setLibraryOpen(false)
+    await expect(page.locator('#ml-window')).toHaveCount(0)
+    await expect.poll(width).toBeLessThan(withLibrary)
+
+    // A playlist row: the track menu replaces Webamp's main menu.
+    await row('Tone 660 Hz').click({ button: 'right' })
+    await expect(item('Milkdrop')).toBeHidden()
+    await item('Add to favorites').click()
+    await expect.poll(() => calls('star')).toEqual([{ id: 's3' }])
+
+    await row('Tone 660 Hz').click({ button: 'right' })
+    await expect(item('Remove from favorites')).toBeVisible()
+    await parent('Rate').hover()
+    await item('★★★★').click()
+    await expect.poll(() => calls('setRating')).toEqual([{ id: 's3', rating: '4' }])
+
+    // A new playlist: the name is asked in a window of its own.
+    await row('Tone 660 Hz').click({ button: 'right' })
+    await parent('Add to playlist').hover()
+    await item('New playlist…').click()
+    await prompt.locator('input').fill('From Player')
+    await prompt.getByRole('button', { name: 'OK' }).click()
+    await expect(prompt).toHaveCount(0)
+    await expect
+      .poll(() => calls('createPlaylist'))
+      .toEqual([{ name: 'From Player', songId: 's3' }])
+
+    // An existing playlist, with the same duplicate question as the library.
+    const before = (await calls('updatePlaylist')).length
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await parent('Add to playlist').hover()
+    await item('Test Mix').click()
+    await expect(prompt.getByText('“Tone 220 Hz” is already in Test Mix.')).toBeVisible()
+    await prompt.getByRole('button', { name: 'Cancel' }).click()
+    await expect(prompt).toHaveCount(0)
+    await row('Tone 880 Hz').click({ button: 'right' })
+    await parent('Add to playlist').hover()
+    await item('Test Mix').click()
+    await expect
+      .poll(async () => (await calls('updatePlaylist')).slice(before))
+      .toEqual([{ playlistId: 'pl1', songIdToAdd: 's4' }])
+
+    await row('Tone 660 Hz').click({ button: 'right' })
+    await item('Download for offline').click()
+    await expect
+      .poll(async () => {
+        await row('Tone 660 Hz').click({ button: 'right' })
+        const done = await item('Remove download').isVisible()
+        await closeMenu()
+        return done
+      })
+      .toBe(true)
+
+    // The main window: Webamp's menu, with the playing track's actions added.
+    await page.locator('#main-window #marquee').click({ button: 'right' })
+    await expect(item('Milkdrop')).toBeVisible()
+    await parent('Current track').hover()
+    await item('Add to favorites').click()
+    await expect.poll(() => calls('star')).toEqual([{ id: 's3' }, { id: 's2' }])
+    await page.locator('#main-window #marquee').click({ button: 'right' })
+    await parent('Current track').hover()
+    await item('Remove from favorites').click()
+    await expect.poll(() => calls('unstar')).toEqual([{ id: 's2' }])
+
+    // The library shows what the player changed.
+    await setLibraryOpen(true)
+    const library = page.locator('#ml-window')
+    await expect(library.locator('.ml-tree-item', { hasText: 'From Player' })).toBeVisible()
+    await library.locator('.ml-tree-item', { hasText: 'Favorites' }).click()
+    await expect(library.locator('.ml-row')).toHaveCount(1)
+    const favorite = library.locator('.ml-row', { hasText: 'Tone 660 Hz' })
+    await expect(favorite.locator('.ml-rating .on')).toHaveCount(4)
+
+    // A star from the player reloads the open Favorites list.
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await item('Add to favorites').click()
+    await expect(library.locator('.ml-row')).toHaveCount(2)
+
+    // A rating the server refuses is taken back, not left showing as saved.
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await parent('Rate').hover()
+    await item('★★').click()
+    await expect.poll(async () => (await calls('setRating')).length).toBe(2)
+    const refused = library.locator('.ml-row', { hasText: 'Tone 220 Hz' })
+    await expect(refused.locator('.ml-rating .on')).toHaveCount(0)
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await parent('Rate').hover()
+    await expect(parent('Rate').locator('li.checked')).toHaveText('No rating')
+    await closeMenu()
+
+    // Offline: nothing that needs the server is offered.
+    const setOffline = (offlineMode: boolean): Promise<unknown> =>
+      page.evaluate(`window.skinamp.settings.set({ offlineMode: ${offlineMode} })`)
+    await setOffline(true)
+    await expect(library.getByText('Offline mode')).toBeVisible()
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await expect(item('Milkdrop')).toBeVisible()
+    await expect(item('Add to favorites')).toHaveCount(0)
+    await expect(item('Current track')).toHaveCount(0)
+    await closeMenu()
+    // The downloaded track can still be removed.
+    await row('Tone 660 Hz').click({ button: 'right' })
+    await expect(item('Remove download')).toBeVisible()
+    await expect(item('Add to playlist')).toHaveCount(0)
+    await closeMenu()
+    await setOffline(false)
+    await expect(library.getByText('Offline mode')).toHaveCount(0)
+  })
+
   await test.step('nothing failed along the way', () => {
     expect(pageErrors).toEqual([])
     const log = diagnostics()

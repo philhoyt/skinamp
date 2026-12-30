@@ -25,6 +25,7 @@ Log in with your server address, username and password. Skinamp encrypts the pas
 ## Features
 
 - **Media Library:** open it from Winamp's main menu or with Cmd/Ctrl+L. Browse artists and albums, recently added, recently played, most played, top rated, genres, favorites, random mixes and your playlists. Type in the search box to filter artists; press Enter to search your whole library. Double-click to play, or right-click to enqueue, add to a playlist, star, rate or download.
+- **Track actions in the player:** you don't need the library open to act on a track. Right-click a track in the playlist window to add it to a playlist (or a new one), add it to or remove it from favorites, rate it or download it. Select several rows first to act on all of them. Right-click the main window and pick Current track for the same actions on the song that is playing. The library shows the change straight away. Offline or logged out, only Remove download is offered.
 - **Album Art:** open it from Winamp's main menu. It shows the current track's cover and keeps the picture square as you resize it.
 - **Skins:** browse classic skins at the [Winamp Skin Museum](https://skins.webamp.org/) and download the `.wsz` file of any you like. Import it in Media Library › Skins, by dropping it on the player, or by double-clicking it in Finder or Explorer. Skinamp reopens with your last skin.
 - **Window layout:** windows snap and dock to each other and to the screen edges. Drag the main window to move the whole player. Skinamp restores your layout, queue, volume and current track on launch.
@@ -55,7 +56,7 @@ The repo includes a mock Subsonic server with two artists, two albums and a play
 node scripts/mock-navidrome.mjs
 ```
 
-`npm run check` runs the typecheck, lint and unit tests. `npm run test:e2e` builds the app and drives it against the mock server: it logs in, plays an album, skips a track, and checks that gapless playback and ReplayGain attached to Webamp. A Skinamp window opens for a few seconds, muted, with a temporary profile. GitHub Actions runs both on each push and pull request.
+`npm run check` runs the typecheck, lint and unit tests. `npm run test:e2e` builds the app and drives it against the mock server: it logs in, plays an album, skips a track, checks that gapless playback and ReplayGain attached to Webamp, and stars, rates, downloads and adds tracks to playlists from the player's own menus. A Skinamp window opens for a few seconds, muted, with a temporary profile. GitHub Actions runs both on each push and pull request.
 
 To build installers on your machine:
 

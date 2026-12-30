@@ -29,8 +29,18 @@ interface Dialog {
   resolve: (v: string | null) => void
 }
 
-/** Small Winamp-style dialogs drawn inside the Media Library (Electron has no window.prompt). */
-export function PromptProvider({ children }: { children: ReactNode }): ReactNode {
+/**
+ * Small Winamp-style dialogs (Electron has no window.prompt). They are drawn
+ * over the Media Library unless `frame` puts them somewhere else.
+ */
+export function PromptProvider({
+  children,
+  frame
+}: {
+  children: ReactNode
+  /** Draws the dialog; `cancel` answers it as cancelled. */
+  frame?: (dialog: ReactNode, cancel: () => void) => ReactNode
+}): ReactNode {
   const [dialog, setDialogState] = useState<Dialog | null>(null)
   // One dialog at a time: a dialog that gets replaced is answered as cancelled,
   // so whoever opened it is not left waiting.
@@ -66,47 +76,54 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
     setDialog(null)
   }
 
+  const form = dialog && (
+    <form
+      className="ml-dialog"
+      onMouseDown={(e) => e.stopPropagation()}
+      onSubmit={(e) => {
+        e.preventDefault()
+        close(dialog.value === null ? '' : dialog.value.trim() || null)
+      }}
+    >
+      <div className="ml-dialog-title">{dialog.title}</div>
+      {dialog.value !== null && (
+        <input
+          autoFocus
+          value={dialog.value}
+          onChange={(e) => setDialog({ ...dialog, value: e.target.value })}
+          onKeyDown={(e) => e.key === 'Escape' && close(null)}
+        />
+      )}
+      <div className="ml-buttons right">
+        {dialog.choices ? (
+          dialog.choices.map((c, i) => (
+            <button key={c} type="button" autoFocus={i === 0} onClick={() => close(c)}>
+              {c}
+            </button>
+          ))
+        ) : (
+          <button type="submit" autoFocus={dialog.value === null}>
+            OK
+          </button>
+        )}
+        <button type="button" onClick={() => close(null)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+
   return (
     <Ctx.Provider value={{ ask, confirm, choose }}>
       {children}
-      {dialog && (
-        <div className="ml-dialog-backdrop" onMouseDown={() => close(null)}>
-          <form
-            className="ml-dialog"
-            onMouseDown={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault()
-              close(dialog.value === null ? '' : dialog.value.trim() || null)
-            }}
-          >
-            <div className="ml-dialog-title">{dialog.title}</div>
-            {dialog.value !== null && (
-              <input
-                autoFocus
-                value={dialog.value}
-                onChange={(e) => setDialog({ ...dialog, value: e.target.value })}
-                onKeyDown={(e) => e.key === 'Escape' && close(null)}
-              />
-            )}
-            <div className="ml-buttons right">
-              {dialog.choices ? (
-                dialog.choices.map((c, i) => (
-                  <button key={c} type="button" autoFocus={i === 0} onClick={() => close(c)}>
-                    {c}
-                  </button>
-                ))
-              ) : (
-                <button type="submit" autoFocus={dialog.value === null}>
-                  OK
-                </button>
-              )}
-              <button type="button" onClick={() => close(null)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {form &&
+        (frame ? (
+          frame(form, () => close(null))
+        ) : (
+          <div className="ml-dialog-backdrop" onMouseDown={() => close(null)}>
+            {form}
+          </div>
+        ))}
     </Ctx.Provider>
   )
 }

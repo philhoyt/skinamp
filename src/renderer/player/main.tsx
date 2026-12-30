@@ -3,6 +3,7 @@ import { LibraryProvider } from './library/context'
 import { AlbumArt } from './library/AlbumArt'
 import { Lyrics } from './library/Lyrics'
 import { MediaLibrary } from './library/MediaLibrary'
+import { PlayerActions } from './library/PlayerActions'
 import './library/library.css'
 import { installDiagnostics } from './diagnostics'
 import { startPlayer } from './webamp-host'
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
       <MediaLibrary />
       <AlbumArt player={player} />
       <Lyrics player={player} />
+      <PlayerActions />
     </LibraryProvider>
   )
   await player.layout.start()

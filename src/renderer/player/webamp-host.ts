@@ -10,6 +10,7 @@ import { WindowLayout } from './layout'
 import { rectToBox, snapBox } from './snap'
 import { Store } from './store'
 import { songToTrack } from './tracks'
+import { installTrackMenu, type TrackMenu } from './track-menu'
 import {
   elementSource,
   LOAD_DEFAULT_SKIN,
@@ -96,7 +97,14 @@ export interface PlayerController {
   enqueue(songs: Song[]): void
   /** Play when paused or stopped, pause when playing. */
   playPause(): void
+  /** The track actions Webamp's right-click menu offers; the library side fills them in. */
+  trackMenu: TrackMenu
+  /** Shows a short message in the main window's song display. */
+  showMessage(text: string): void
 }
+
+/** How long a message stays in the song display, like the library's status line. */
+const MESSAGE_MS = 3000
 
 /**
  * Adds a gain stage after Webamp's volume control for ReplayGain, so the volume
@@ -331,6 +339,17 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
   albumArt.subscribe(persist)
   lyrics.subscribe(persist)
 
+  const trackMenu: TrackMenu = { items: null }
+  installTrackMenu(
+    webamp,
+    (trackId) => {
+      const url = webamp.store.getState().tracks[trackId]?.url
+      return songsById.get((url && songIdFromUrl(url)) ?? '')
+    },
+    trackMenu
+  )
+  let messageTimer: number | undefined
+
   const controller: PlayerController = {
     webamp,
     layout,
@@ -355,6 +374,12 @@ export async function startPlayer(container: HTMLElement): Promise<PlayerControl
     },
     playPause() {
       transport(webamp, 'playPause')
+    },
+    trackMenu,
+    showMessage(text) {
+      actions.setMessage(text)
+      window.clearTimeout(messageTimer)
+      messageTimer = window.setTimeout(() => actions.setMessage(null), MESSAGE_MS)
     }
   }
 
