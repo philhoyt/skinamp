@@ -261,7 +261,8 @@ createServer((req, res) => {
         ok({
           genres: {
             genre: [
-              { value: 'Big Beat', songCount: 4, albumCount: 1 },
+              // Like a real server: no song is tagged Big Beat, so it counts none.
+              { value: 'Big Beat', songCount: 0, albumCount: 1 },
               { value: 'Drone', songCount: DRONE_SONGS, albumCount: 0 },
               { value: 'Electronic', songCount: 4, albumCount: 1 },
               { value: 'Rock', songCount: 4, albumCount: 1 },
