@@ -400,8 +400,9 @@ export function GenresView(): ReactNode {
     [genres.data]
   )
   useEffect(() => setSelected([]), [genre])
-  // While a genre loads, `songs.data` still holds the one picked before it.
-  const list = useMemo(() => (songs.loading ? [] : (songs.data ?? [])), [songs.loading, songs.data])
+  // While a genre loads, and after it fails, `songs.data` still holds the one picked before it.
+  const stale = songs.loading || !!songs.error
+  const list = useMemo(() => (stale ? [] : (songs.data ?? [])), [stale, songs.data])
   return (
     <>
       <Split
@@ -421,7 +422,7 @@ export function GenresView(): ReactNode {
           <TrackList
             songs={list}
             onSelectionChange={setSelected}
-            empty={genre ? (songs.loading ? 'Loading…' : 'No songs') : 'Select a genre'}
+            empty={genre ? listStatus(songs, 'No songs') : 'Select a genre'}
           />
         }
       />

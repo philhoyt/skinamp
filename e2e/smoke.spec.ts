@@ -141,6 +141,24 @@ test('logs in, plays an album and skips to the next track', async () => {
     await expect(page.locator('.ml-status')).toHaveText(/^1203 items/)
   })
 
+  await test.step('a genre tagged on albums only lists the songs of those albums', async () => {
+    await page.locator('.ml-row', { hasText: 'Big Beat' }).click()
+    await expect(page.locator('.ml-status')).toHaveText(/^4 items/)
+    await expect(page.locator('.ml-row', { hasText: 'Llama Whipping' })).toHaveCount(4)
+    await expect
+      .poll(diagnostics)
+      .toMatch(/genre "Big Beat": read 4 songs from 1 albums with no tagged song/)
+  })
+
+  await test.step('a genre that fails to load shows the error, not an empty list', async () => {
+    await page.locator('.ml-row', { hasText: 'Static' }).click()
+    await expect(page.getByText('Genre unavailable')).toBeVisible()
+    await expect(page.getByText('No songs')).toHaveCount(0)
+    // Not the songs of the genre picked before it, either.
+    await expect(page.locator('.ml-status')).toHaveText(/^0 items/)
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
+  })
+
   await test.step('adding a song a playlist already has asks first', async () => {
     const added = async (): Promise<string[]> => {
       const log = (await (await fetch(`${serverUrl}/rest/__log`)).json()) as {

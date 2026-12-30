@@ -29,6 +29,8 @@ const albums = [
     artistId: 'ar2',
     year: 1999,
     genre: 'Rock',
+    // Tagged on the album only: no song carries this genre.
+    albumOnlyGenre: 'Big Beat',
     coverArt: 'al2'
   }
 ]
@@ -247,7 +249,7 @@ createServer((req, res) => {
     }
     case 'getAlbumList2': {
       const g = q.get('genre')
-      let list = albums.filter((a) => !g || a.genre === g).map(pubAlbum)
+      let list = albums.filter((a) => !g || a.genre === g || a.albumOnlyGenre === g).map(pubAlbum)
       // Like Navidrome: only rated albums, best first.
       if (q.get('type') === 'highest') {
         list = list.filter((a) => a.userRating > 0).sort((a, b) => b.userRating - a.userRating)
@@ -259,9 +261,11 @@ createServer((req, res) => {
         ok({
           genres: {
             genre: [
+              { value: 'Big Beat', songCount: 4, albumCount: 1 },
               { value: 'Drone', songCount: DRONE_SONGS, albumCount: 0 },
               { value: 'Electronic', songCount: 4, albumCount: 1 },
-              { value: 'Rock', songCount: 4, albumCount: 1 }
+              { value: 'Rock', songCount: 4, albumCount: 1 },
+              { value: 'Static', songCount: 1, albumCount: 0 }
             ]
           }
         })
@@ -276,6 +280,8 @@ createServer((req, res) => {
       // Like Subsonic: 10 by default, never more than 500 in one answer.
       const count = Math.min(Number(q.get('count') ?? 10), 500)
       const offset = Number(q.get('offset') ?? 0)
+      // A genre the server cannot read, so a test can see the error.
+      if (q.get('genre') === 'Static') return json(err(0, 'Genre unavailable'))
       const inGenre = songs.filter((s) => s.genre === q.get('genre'))
       const page = ok({ songsByGenre: { song: inGenre.slice(offset, offset + count).map(pub) } })
       // The big genre answers slowly, so a test can see the list while it loads.
