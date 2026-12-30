@@ -73,6 +73,10 @@ export interface WebampActions {
   resizeWindow(windowId: string, size: [number, number]): void
   toggleWindow(windowId: string): void
   toggleShade(windowId: string): void
+  /** Shows text in the main window's song display in place of the title; null puts the title back. */
+  setMessage(message: string | null): void
+  /** Selects one playlist row, by position, as a click on it does. */
+  selectTrack(index: number): void
 }
 
 /** Webamp's store accepts these actions but its public types do not list them. */
@@ -86,7 +90,12 @@ export function webampActions(webamp: { store: { dispatch: unknown } }): WebampA
       dispatch({ type: 'UPDATE_WINDOW_POSITIONS', positions, absolute: true }),
     resizeWindow: (windowId, size) => dispatch({ type: 'WINDOW_SIZE_CHANGED', windowId, size }),
     toggleWindow: (windowId) => dispatch({ type: 'TOGGLE_WINDOW', windowId }),
-    toggleShade: (windowId) => dispatch({ type: 'TOGGLE_WINDOW_SHADE_MODE', windowId })
+    toggleShade: (windowId) => dispatch({ type: 'TOGGLE_WINDOW_SHADE_MODE', windowId }),
+    setMessage: (message) =>
+      dispatch(
+        message === null ? { type: 'UNSET_USER_MESSAGE' } : { type: 'SET_USER_MESSAGE', message }
+      ),
+    selectTrack: (index) => dispatch({ type: 'CLICKED_TRACK', index })
   }
 }
 
@@ -105,6 +114,10 @@ export const ALL_WINDOWS_SELECTOR = `${WINDOW_SELECTOR}, .sk-window`
 export const MENU_SELECTOR = `#${MENU_HOST_ID} .context-menu`
 /** The list element of an open context menu, where items can be added. */
 export const MENU_LIST_SELECTOR = `#${MENU_HOST_ID} ul.context-menu`
+/** A row of the playlist window (its title and its length are separate cells). */
+export const TRACK_CELL_SELECTOR = '#playlist-window .track-cell'
+/** The column of titles, each starting with the row's number in the playlist ("3. Artist - Title"). */
+export const TRACK_TITLES_SELECTOR = '.playlist-track-titles'
 /** The corner grips that resize the playlist and Milkdrop. */
 export const RESIZE_SELECTOR = '#playlist-resize-target, #gen-resize-target'
 /** Webamp starts a drag only from an element with this class. */

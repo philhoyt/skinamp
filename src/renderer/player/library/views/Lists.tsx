@@ -35,10 +35,11 @@ function TracksPage({
 }
 
 export function FavoritesView(): ReactNode {
+  const { favoritesVersion } = useLibrary()
   return (
     <TracksPage
       load={async () => (await api.getStarred2()).song ?? []}
-      deps={[]}
+      deps={[favoritesVersion]}
       empty="No favorites yet. Right-click a track › Add to favorites."
       buttons={(reload) => <button onClick={reload}>Refresh</button>}
     />
@@ -57,9 +58,10 @@ export function RandomView(): ReactNode {
 }
 
 export function PlaylistView({ id }: { id: string }): ReactNode {
-  const { flash, playlistsChanged } = useLibrary()
+  const { flash, playlistsChanged, playlistsVersion } = useLibrary()
   const { ask, confirm } = usePrompt()
-  const pl = useAsync(() => api.getPlaylist(id), [id])
+  // Reloads when any playlist changes: tracks may have been added from elsewhere.
+  const pl = useAsync(() => api.getPlaylist(id), [id, playlistsVersion])
   const [selected, setSelected] = useState<Song[]>([])
   // Keep the layout while loading; a different playlist's rows must not linger.
   const current = pl.data?.id === id ? pl.data : undefined
@@ -69,7 +71,6 @@ export function PlaylistView({ id }: { id: string }): ReactNode {
   const run = async (fn: () => Promise<unknown>): Promise<void> => {
     try {
       await fn()
-      pl.reload()
       playlistsChanged()
     } catch (e) {
       flash(errorMessage(e))
