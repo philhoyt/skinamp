@@ -3,6 +3,7 @@ import type { Album, Song } from '@shared/subsonic-types'
 import { api, errorMessage } from '../api'
 import { useLibrary } from '../context'
 import { formatDuration } from '../format'
+import { genreCounts, genreScope, rememberGenreCount } from '../genreCounts'
 import { useAsync } from '../hooks'
 import { ListView, type Column } from '../ListView'
 import { useMenu } from '../Menu'
@@ -374,16 +375,48 @@ export function GenresView(): ReactNode {
   const [genre, setGenre] = useState<string | null>(null)
   const [ratio, setRatio] = useState(0.4)
   const [selected, setSelected] = useState<Song[]>([])
-  const songs = useAsync(
-    () => (genre ? api.getAllSongsByGenre(genre) : Promise.resolve([])),
-    [genre]
-  )
+  // The server counts only songs tagged with the genre, so each row shows the
+  // number of songs the genre really lists once that is known.
+  const scope = genreScope(useLibrary().session)
+  const [counts, setCounts] = useState(() => genreCounts(scope))
+  const songs = useAsync(async () => {
+    if (!genre) return []
+    const list = await api.getAllSongsByGenre(genre)
+    setCounts(rememberGenreCount(scope, genre, list.length))
+    return list
+  }, [genre])
+  // Genres not opened yet are counted one at a time in the background.
+  useEffect(() => {
+    const list = genres.data
+    if (!list) return
+    let alive = true
+    void (async () => {
+      for (const g of list) {
+        if (!alive) return
+        if (genreCounts(scope).has(g.value)) continue
+        try {
+          const found = await api.getAllSongsByGenre(g.value)
+          const next = rememberGenreCount(scope, g.value, found.length)
+          if (alive) setCounts(next)
+        } catch {
+          // The row keeps the server's number.
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [genres.data, scope])
   const items = useMemo(
     () =>
       [...(genres.data ?? [])]
         .sort((a, b) => a.value.localeCompare(b.value))
-        .map((g) => ({ id: g.value, label: g.value, detail: g.songCount ?? '' })),
-    [genres.data]
+        .map((g) => ({
+          id: g.value,
+          label: g.value,
+          detail: counts.get(g.value) ?? g.songCount ?? ''
+        })),
+    [genres.data, counts]
   )
   useEffect(() => setSelected([]), [genre])
   // While a genre loads, and after it fails, `songs.data` still holds the one picked before it.

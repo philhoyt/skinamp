@@ -142,12 +142,24 @@ test('logs in, plays an album and skips to the next track', async () => {
   })
 
   await test.step('a genre tagged on albums only lists the songs of those albums', async () => {
-    await page.locator('.ml-row', { hasText: 'Big Beat' }).click()
+    const bigBeat = page.locator('.ml-row', { hasText: 'Big Beat' })
+    // The server reports no songs for this genre. Its row shows the number
+    // of songs it lists, counted before the genre is ever opened.
+    await expect(bigBeat).toHaveText(/Big Beat\s*4$/)
+    await bigBeat.click()
     await expect(page.locator('.ml-status')).toHaveText(/^4 items/)
+    await expect(bigBeat).toHaveText(/Big Beat\s*4$/)
     await expect(page.locator('.ml-row', { hasText: 'Llama Whipping' })).toHaveCount(4)
     await expect
       .poll(diagnostics)
       .toMatch(/genre "Big Beat": read 4 songs from 1 albums with no tagged song/)
+  })
+
+  await test.step('genre counts are still right after leaving the view', async () => {
+    await page.locator('.ml-tree-item', { hasText: 'Favorites' }).click()
+    await page.locator('.ml-tree-item', { hasText: 'Genres' }).click()
+    await expect(page.locator('.ml-row', { hasText: 'Big Beat' })).toHaveText(/Big Beat\s*4$/)
+    await expect(page.locator('.ml-row', { hasText: 'Drone' })).toHaveText(/Drone\s*1203$/)
   })
 
   await test.step('a genre that fails to load shows the error, not an empty list', async () => {
