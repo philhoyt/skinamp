@@ -72,6 +72,13 @@ export function LibraryProvider({
     return () => offs.forEach((off) => off())
   }, [])
 
+  // Stars and ratings belong to the account that set them.
+  const account = `${session?.serverUrl ?? ''}|${session?.username ?? ''}`
+  useEffect(() => {
+    setStarred({})
+    setRatings({})
+  }, [account])
+
   const updateSettings = useCallback(async (patch: Partial<Settings>) => {
     setSettings(await window.skinamp.settings.set(patch))
   }, [])

@@ -11,6 +11,8 @@ import {
 
 /** Put on the menu when it shows track actions only; library.css hides Webamp's own items. */
 export const TRACK_MENU_CLASS = 'sk-track-menu'
+/** Opens a submenu on the left of its item (library.css). */
+const FLIP_CLASS = 'sk-flip'
 export const CURRENT_TRACK_LABEL = 'Current track'
 
 /** Filled in by the React side, which knows the playlists, favorites and downloads. */
@@ -38,7 +40,16 @@ export function installTrackMenu(
   /** Playlist position of the row the menu was opened on, or null when it was not on a row. */
   let row: number | null = null
   document.addEventListener('mousedown', () => (row = null), true)
-  document.addEventListener('contextmenu', (e) => (row = rowIndex(e.target)), true)
+  /** The menu was opened with Ctrl held: on a Mac, that is how a one-button mouse right-clicks. */
+  let ctrl = false
+  document.addEventListener(
+    'contextmenu',
+    (e) => {
+      row = rowIndex(e.target)
+      ctrl = e.ctrlKey
+    },
+    true
+  )
 
   new MutationObserver(() => {
     for (const list of document.querySelectorAll<HTMLElement>(MENU_LIST_SELECTOR)) {
@@ -51,6 +62,12 @@ export function installTrackMenu(
       const onRow = row === null ? undefined : playlist.trackOrder[row]
       if (onRow !== undefined) {
         const selected = new Set(playlist.selectedTracks)
+        if (!selected.has(onRow) && ctrl && selected.size) {
+          // Webamp took the Ctrl mouse-down as "take this row out of the
+          // selection". The menu is for the whole selection, so put it back.
+          actions.toggleTrack(row!)
+          selected.add(onRow)
+        }
         ids = selected.has(onRow) ? playlist.trackOrder.filter((id) => selected.has(id)) : [onRow]
         // Webamp selects a row on mouse down, but that event can miss the row
         // (see rowIndex), so make sure the highlight is on what the menu acts on.
@@ -88,6 +105,20 @@ function rowIndex(target: EventTarget | null): number | null {
   return Number.isInteger(number) && number > 0 ? number - 1 : null
 }
 
+/**
+ * Webamp opens every submenu to the right and downwards. Called once the
+ * submenu shows: with the player at a screen edge it opens to the left, or
+ * moves up, instead of running off the screen.
+ */
+function keepOnScreen(sub: HTMLElement): void {
+  sub.classList.remove(FLIP_CLASS)
+  sub.style.top = ''
+  const box = sub.getBoundingClientRect()
+  if (box.right > window.innerWidth && box.width < box.left) sub.classList.add(FLIP_CLASS)
+  const over = box.bottom - window.innerHeight
+  if (over > 0) sub.style.top = `${-Math.min(over, box.top)}px`
+}
+
 /** Menu items as the list items Webamp's menu CSS expects. */
 function render(items: MenuItem[], top = true): HTMLLIElement[] {
   return items
@@ -103,6 +134,7 @@ function render(items: MenuItem[], top = true): HTMLLIElement[] {
         const sub = document.createElement('ul')
         sub.append(...render(item.submenu, false))
         li.append(sub, item.label ?? '')
+        li.addEventListener('mouseenter', () => keepOnScreen(sub))
       } else {
         li.textContent = item.label ?? ''
         if (item.checked) li.classList.add('checked')

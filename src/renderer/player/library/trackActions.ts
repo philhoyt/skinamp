@@ -49,19 +49,31 @@ export function useTrackActions(options: Options = {}): TrackActions {
   const isStarred = (s: Song): boolean => starred[s.id] ?? !!s.starred
   const ratingOf = (s: Song): number => ratings[s.id] ?? s.userRating ?? 0
 
+  /** What the server refused, with the error to show; empty when everything was saved. */
+  const refused = (list: Song[], results: PromiseSettledResult<unknown>[]): Song[] => {
+    const failed = list.filter((_, i) => results[i]?.status === 'rejected')
+    const first = results.find((r) => r.status === 'rejected')
+    if (first) flash(errorMessage(first.reason))
+    return failed
+  }
+
   const star = async (list: Song[], on: boolean): Promise<boolean> => {
+    const before = new Map(list.map((s) => [s.id, isStarred(s)]))
     markStarred(
       list.map((s) => s.id),
       on
     )
-    try {
-      await Promise.all(list.map((s) => (on ? api.star({ id: s.id }) : api.unstar({ id: s.id }))))
-      onFavorites?.()
-      return true
-    } catch (e) {
-      flash(errorMessage(e))
-      return false
+    const results = await Promise.allSettled(
+      list.map((s) => (on ? api.star({ id: s.id }) : api.unstar({ id: s.id })))
+    )
+    // Every window shows these values, so take back the ones that were not saved.
+    const failed = refused(list, results)
+    for (const was of [true, false]) {
+      const ids = failed.filter((s) => before.get(s.id) === was).map((s) => s.id)
+      if (ids.length) markStarred(ids, was)
     }
+    if (failed.length < list.length) onFavorites?.()
+    return !failed.length
   }
 
   /** "Add to favorites" from the menu: skips songs that are already favorites and says so. */
@@ -76,15 +88,13 @@ export function useTrackActions(options: Options = {}): TrackActions {
   }
 
   const rate = async (list: Song[], value: number): Promise<void> => {
+    const before = new Map(list.map((s) => [s.id, ratingOf(s)]))
     markRated(
       list.map((s) => s.id),
       value
     )
-    try {
-      await Promise.all(list.map((s) => api.setRating(s.id, value)))
-    } catch (e) {
-      flash(errorMessage(e))
-    }
+    const results = await Promise.allSettled(list.map((s) => api.setRating(s.id, value)))
+    for (const s of refused(list, results)) markRated([s.id], before.get(s.id) ?? 0)
   }
 
   // One add at a time: a second one would replace the first one's dialog.

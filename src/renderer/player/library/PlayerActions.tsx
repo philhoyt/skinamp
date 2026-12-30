@@ -87,7 +87,11 @@ function PromptWindow({
   )
 }
 
-/** Under the lowest window that shares the main window's column, so it covers nothing. */
+/**
+ * Under the lowest window that shares the main window's column, so it covers
+ * nothing. With no room left on the screen below, it sits over the bottom of
+ * that column instead (library.css keeps it in front).
+ */
 function dockedPosition(): { x: number; y: number } {
   const main = document.getElementById(MAIN_WINDOW_ID)?.getBoundingClientRect()
   const left = main?.left ?? 0
@@ -96,5 +100,15 @@ function dockedPosition(): { x: number; y: number } {
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.left < right && r.right > left)
     .map((r) => r.bottom)
-  return { x: Math.round(left), y: Math.round(Math.max(main?.bottom ?? 0, ...bottoms)) }
+  const below = Math.max(main?.bottom ?? 0, ...bottoms)
+  const lowest = screenBottom() - PROMPT_SIZE.height
+  return { x: Math.round(left), y: Math.round(Math.max(0, Math.min(below, lowest))) }
+}
+
+/** The bottom edge of the screen's usable area, in page pixels. */
+function screenBottom(): number {
+  // The page may be zoomed (View > Size); the screen is measured unzoomed.
+  const zoom = window.innerHeight ? window.outerHeight / window.innerHeight : 1
+  const top = (window.screen as Screen & { availTop?: number }).availTop ?? 0
+  return (top + window.screen.availHeight - window.screenY) / (zoom || 1)
 }

@@ -306,6 +306,18 @@ test('logs in, plays an album and skips to the next track', async () => {
     await item('Add to favorites').click()
     await expect(library.locator('.ml-row')).toHaveCount(2)
 
+    // A rating the server refuses is taken back, not left showing as saved.
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await parent('Rate').hover()
+    await item('★★').click()
+    await expect.poll(async () => (await calls('setRating')).length).toBe(2)
+    const refused = library.locator('.ml-row', { hasText: 'Tone 220 Hz' })
+    await expect(refused.locator('.ml-rating .on')).toHaveCount(0)
+    await row('Tone 220 Hz').click({ button: 'right' })
+    await parent('Rate').hover()
+    await expect(parent('Rate').locator('li.checked')).toHaveText('No rating')
+    await closeMenu()
+
     // Offline: nothing that needs the server is offered.
     const setOffline = (offlineMode: boolean): Promise<unknown> =>
       page.evaluate(`window.skinamp.settings.set({ offlineMode: ${offlineMode} })`)

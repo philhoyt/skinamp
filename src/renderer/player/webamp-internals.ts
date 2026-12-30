@@ -77,6 +77,8 @@ export interface WebampActions {
   setMessage(message: string | null): void
   /** Selects one playlist row, by position, as a click on it does. */
   selectTrack(index: number): void
+  /** Adds one playlist row to the selection or takes it out, as a Ctrl-click does. */
+  toggleTrack(index: number): void
 }
 
 /** Webamp's store accepts these actions but its public types do not list them. */
@@ -95,7 +97,8 @@ export function webampActions(webamp: { store: { dispatch: unknown } }): WebampA
       dispatch(
         message === null ? { type: 'UNSET_USER_MESSAGE' } : { type: 'SET_USER_MESSAGE', message }
       ),
-    selectTrack: (index) => dispatch({ type: 'CLICKED_TRACK', index })
+    selectTrack: (index) => dispatch({ type: 'CLICKED_TRACK', index }),
+    toggleTrack: (index) => dispatch({ type: 'CTRL_CLICKED_TRACK', index })
   }
 }
 

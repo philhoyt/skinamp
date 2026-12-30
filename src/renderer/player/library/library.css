@@ -452,6 +452,26 @@
   justify-content: space-between;
   gap: 4px;
 }
+/* A long title or playlist name must not push the buttons out of the window. */
+#sk-prompt .ml-dialog-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  min-height: 0;
+}
+/* Always in front: it may sit over other windows, and an answer is waited for. */
+#webamp #sk-prompt {
+  z-index: 6 !important;
+}
+/* A submenu with no room on its right opens on the left (track-menu.ts). */
+#webamp-context-menu .context-menu ul.sk-flip {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: -3px;
+}
 
 /* Track actions on a playlist row replace Webamp's main menu (track-menu.ts). */
 #webamp-context-menu ul.context-menu.sk-track-menu > li:not([data-sk-track]) {
