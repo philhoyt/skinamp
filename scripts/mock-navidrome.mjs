@@ -98,7 +98,11 @@ const pub = (s) => {
   }
 }
 
-const pubAlbum = (a) => ({ ...a, userRating: ratings.get(a.id) })
+const pubAlbum = (a) => ({
+  ...a,
+  starred: starred.has(a.id) ? '2026-01-01T00:00:00Z' : undefined,
+  userRating: ratings.get(a.id)
+})
 
 function wav(freq, seconds) {
   const rate = 8000,
@@ -313,6 +317,8 @@ createServer((req, res) => {
         for (const v of q.getAll(k)) endpoint === 'star' ? starred.add(v) : starred.delete(v)
       return json(ok())
     case 'setRating':
+      // One song the server will not rate, so a test can see a refused change undone.
+      if (id === 's1') return json(err(0, 'Rating refused'))
       ratings.set(id, Number(q.get('rating')))
       return json(ok())
     case 'scrobble':

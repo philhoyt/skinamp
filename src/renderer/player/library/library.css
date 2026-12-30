@@ -68,7 +68,7 @@
   min-width: 0;
 }
 
-#ml-window button {
+:is(#ml-window, #sk-prompt) button {
   font: inherit;
   color: var(--gx-list-header-text);
   background: var(--gx-list-header-background);
@@ -81,17 +81,17 @@
   height: 18px;
   cursor: default;
 }
-#ml-window button:active:not(:disabled) {
+:is(#ml-window, #sk-prompt) button:active:not(:disabled) {
   background: var(--gx-list-header-frame-pressed);
   border-color: var(--gx-list-header-frame-bottom-and-right)
     var(--gx-list-header-frame-top-and-left) var(--gx-list-header-frame-top-and-left)
     var(--gx-list-header-frame-bottom-and-right);
 }
-#ml-window button:disabled {
+:is(#ml-window, #sk-prompt) button:disabled {
   opacity: 0.5;
 }
 
-#ml-window input:not([type='checkbox']) {
+:is(#ml-window, #sk-prompt) input:not([type='checkbox']) {
   font: inherit;
   color: var(--gx-item-foreground);
   background: var(--gx-item-background);
@@ -103,7 +103,7 @@
   user-select: text;
   -webkit-user-select: text;
 }
-#ml-window input:focus {
+:is(#ml-window, #sk-prompt) input:focus {
   border-color: var(--gx-list-header-frame-top-and-left);
 }
 
@@ -337,12 +337,12 @@
   flex-shrink: 0;
   padding-bottom: 1px;
 }
-#ml-window .ml-buttons {
+:is(#ml-window, #sk-prompt) .ml-buttons {
   display: flex;
   gap: 3px;
   flex-shrink: 0;
 }
-#ml-window .ml-buttons.right {
+:is(#ml-window, #sk-prompt) .ml-buttons.right {
   justify-content: flex-end;
 }
 #ml-window .ml-status {
@@ -435,6 +435,48 @@
 }
 
 /* ----- context menu (matches Webamp's own) ----- */
+
+/* A dialog opened from the player: a small window of its own (PlayerActions.tsx). */
+#sk-prompt .sk-prompt-content {
+  background: var(--gx-window-background);
+  overflow: hidden;
+  display: flex;
+  min-width: 0;
+}
+#sk-prompt .ml-dialog {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+/* A long title or playlist name must not push the buttons out of the window. */
+#sk-prompt .ml-dialog-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  min-height: 0;
+}
+/* Always in front: it may sit over other windows, and an answer is waited for. */
+#webamp #sk-prompt {
+  z-index: 6 !important;
+}
+/* A submenu with no room on its right opens on the left (track-menu.ts). */
+#webamp-context-menu .context-menu ul.sk-flip {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: -3px;
+}
+
+/* Track actions on a playlist row replace Webamp's main menu (track-menu.ts). */
+#webamp-context-menu ul.context-menu.sk-track-menu > li:not([data-sk-track]) {
+  display: none;
+}
 
 #ml-host .ml-menu {
   position: fixed;

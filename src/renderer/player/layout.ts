@@ -115,6 +115,22 @@ export class WindowLayout {
     })
   }
 
+  /**
+   * Counts a window that comes and goes (a dialog) as part of the layout, until
+   * the returned function is called.
+   */
+  track(frame: Store<SavedLibraryWindow>): () => void {
+    this.frames.push(frame)
+    const off = frame.subscribe(() => this.scheduleFit())
+    this.scheduleFit()
+    return () => {
+      off()
+      const i = this.frames.indexOf(frame)
+      if (i >= 0) this.frames.splice(i, 1)
+      this.scheduleFit()
+    }
+  }
+
   collapse(): void {
     if (this.mode !== 'expanded') return
     if (document.querySelector(MENU_SELECTOR)) return
