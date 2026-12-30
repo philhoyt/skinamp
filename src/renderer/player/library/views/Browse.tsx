@@ -59,6 +59,8 @@ export function LibraryView({
   const [ratio, setRatio] = useState(0.42)
   const [selected, setSelected] = useState<Song[]>([])
   const { ratingOf, rate } = useAlbumRatings()
+  // Albums added to favorites since the artist was loaded.
+  const [starredAlbums, setStarredAlbums] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     setArtist(artistId ?? null)
@@ -148,8 +150,20 @@ export function LibraryView({
                     ? [
                         {
                           label: 'Add album to favorites',
-                          onClick: () =>
-                            void api.star({ albumId: id }).then(() => flash('Added to favorites'))
+                          onClick: () => {
+                            const known =
+                              starredAlbums.has(id) || albums.some((a) => a.id === id && a.starred)
+                            // Sent either way: what this window knows may be out of date.
+                            void api.star({ albumId: id }).then(
+                              () => {
+                                setStarredAlbums((prev) => new Set(prev).add(id))
+                                flash(
+                                  known ? 'Album is already in favorites' : 'Added to favorites'
+                                )
+                              },
+                              (err) => flash(errorMessage(err))
+                            )
+                          }
                         },
                         ...albums
                           .filter((a) => a.id === id)
