@@ -2,37 +2,63 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 
 type Ask = (title: string, initial?: string) => Promise<string | null>
 type Confirm = (message: string) => Promise<boolean>
+/** Shows a message with one button per choice plus Cancel. Resolves to the choice, or null. */
+type Choose = <T extends string>(message: string, choices: T[]) => Promise<T | null>
 
-const Ctx = createContext<{ ask: Ask; confirm: Confirm }>({
+interface Prompts {
+  ask: Ask
+  confirm: Confirm
+  choose: Choose
+}
+
+const Ctx = createContext<Prompts>({
   ask: async () => null,
-  confirm: async () => false
+  confirm: async () => false,
+  choose: async () => null
 })
 
-export function usePrompt(): { ask: Ask; confirm: Confirm } {
+export function usePrompt(): Prompts {
   return useContext(Ctx)
 }
 
 interface Dialog {
   title: string
   value: string | null
+  /** Buttons that replace OK. */
+  choices?: string[]
   resolve: (v: string | null) => void
 }
 
 /** Small Winamp-style dialogs drawn inside the Media Library (Electron has no window.prompt). */
 export function PromptProvider({ children }: { children: ReactNode }): ReactNode {
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [dialog, setDialogState] = useState<Dialog | null>(null)
+  // One dialog at a time: a dialog that gets replaced is answered as cancelled,
+  // so whoever opened it is not left waiting.
+  const setDialog = useCallback((next: Dialog | null) => {
+    setDialogState((prev) => {
+      if (prev && next && prev.resolve !== next.resolve) prev.resolve(null)
+      return next
+    })
+  }, [])
 
   const ask = useCallback<Ask>(
     (title, initial = '') =>
       new Promise((resolve) => setDialog({ title, value: initial, resolve })),
-    []
+    [setDialog]
   )
   const confirm = useCallback<Confirm>(
     (message) =>
       new Promise((resolve) =>
         setDialog({ title: message, value: null, resolve: (v) => resolve(v !== null) })
       ),
-    []
+    [setDialog]
+  )
+  const choose = useCallback<Choose>(
+    <T extends string>(message: string, choices: T[]) =>
+      new Promise<T | null>((resolve) =>
+        setDialog({ title: message, value: null, choices, resolve: (v) => resolve(v as T | null) })
+      ),
+    [setDialog]
   )
 
   const close = (v: string | null): void => {
@@ -41,7 +67,7 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
   }
 
   return (
-    <Ctx.Provider value={{ ask, confirm }}>
+    <Ctx.Provider value={{ ask, confirm, choose }}>
       {children}
       {dialog && (
         <div className="ml-dialog-backdrop" onMouseDown={() => close(null)}>
@@ -63,9 +89,17 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
               />
             )}
             <div className="ml-buttons right">
-              <button type="submit" autoFocus={dialog.value === null}>
-                OK
-              </button>
+              {dialog.choices ? (
+                dialog.choices.map((c, i) => (
+                  <button key={c} type="button" autoFocus={i === 0} onClick={() => close(c)}>
+                    {c}
+                  </button>
+                ))
+              ) : (
+                <button type="submit" autoFocus={dialog.value === null}>
+                  OK
+                </button>
+              )}
               <button type="button" onClick={() => close(null)}>
                 Cancel
               </button>

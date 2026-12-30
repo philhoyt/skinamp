@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Playlist, Song } from '@shared/subsonic-types'
 import { useStore } from '../store'
 import { api, errorMessage } from './api'
 import { useLibrary } from './context'
+import { duplicateWarning, splitDuplicates, uniqueById } from './dupes'
 import { formatDuration } from './format'
 import { ListView, type Column } from './ListView'
 import { useMenu, type MenuItem } from './Menu'
@@ -24,7 +25,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
   const nowPlaying = useStore(player.nowPlaying)
   const openMenu = useMenu()
   const navigate = useNavigate()
-  const { ask } = usePrompt()
+  const { ask, choose } = usePrompt()
   const [starred, setStarred] = useState<Record<string, boolean>>({})
   const [ratings, setRatings] = useState<Record<string, number>>({})
   const [playlists, setPlaylists] = useState<Playlist[]>([])
@@ -36,13 +37,27 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
   const isStarred = (s: Song): boolean => starred[s.id] ?? !!s.starred
   const ratingOf = (s: Song): number => ratings[s.id] ?? s.userRating ?? 0
 
-  const star = async (list: Song[], on: boolean): Promise<void> => {
+  /** Resolves to false when the server refused; the error is already shown. */
+  const star = async (list: Song[], on: boolean): Promise<boolean> => {
     setStarred((m) => ({ ...m, ...Object.fromEntries(list.map((s) => [s.id, on])) }))
     try {
       await Promise.all(list.map((s) => (on ? api.star({ id: s.id }) : api.unstar({ id: s.id }))))
+      return true
     } catch (e) {
       flash(errorMessage(e))
+      return false
     }
+  }
+
+  /** "Add to favorites" from the menu: skips songs that are already favorites and says so. */
+  const addToFavorites = async (list: Song[]): Promise<void> => {
+    const { fresh, dupes } = splitDuplicates(
+      list,
+      list.filter(isStarred).map((s) => s.id)
+    )
+    const saved = await star(fresh, true)
+    if (saved && dupes.length)
+      flash(`Added ${fresh.length} to favorites, ${dupes.length} already there`)
   }
 
   const rate = async (list: Song[], value: number): Promise<void> => {
@@ -54,11 +69,34 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
     }
   }
 
+  // One add at a time: a second one would replace the first one's dialog.
+  const addingToPlaylist = useRef(false)
+
   const addToPlaylist = async (list: Song[], playlist: Playlist | null): Promise<void> => {
+    if (addingToPlaylist.current) return flash('Still adding to a playlist')
+    addingToPlaylist.current = true
     try {
       if (playlist) {
-        await api.updatePlaylist(playlist.id, { songIdToAdd: list.map((s) => s.id) })
-        flash(`Added ${list.length} to ${playlist.name}`)
+        // If the playlist cannot be read, add without the duplicate check.
+        const current = await api.getPlaylist(playlist.id).then(
+          (p) => p.entry ?? [],
+          () => []
+        )
+        const { fresh, dupes } = splitDuplicates(
+          list,
+          current.map((s) => s.id)
+        )
+        let adding = list
+        if (dupes.length) {
+          const choice = await choose(
+            duplicateWarning(dupes, list.length, playlist.name),
+            fresh.length ? ['Add all', 'Skip duplicates'] : ['Add anyway']
+          )
+          if (!choice) return
+          if (choice === 'Skip duplicates') adding = uniqueById(fresh)
+        }
+        await api.updatePlaylist(playlist.id, { songIdToAdd: adding.map((s) => s.id) })
+        flash(`Added ${adding.length} to ${playlist.name}`)
       } else {
         const name = await ask('New playlist name:')
         if (!name) return
@@ -71,6 +109,8 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
       playlistsChanged()
     } catch (e) {
       flash(errorMessage(e))
+    } finally {
+      addingToPlaylist.current = false
     }
   }
 
@@ -96,7 +136,7 @@ export function TrackList({ songs, extraMenu, onSelectionChange, empty }: Props)
       },
       {
         label: allStarred ? 'Remove from favorites' : 'Add to favorites',
-        onClick: () => void star(selected, !allStarred)
+        onClick: () => void (allStarred ? star(selected, false) : addToFavorites(selected))
       },
       rateMenu(selected.length === 1 ? ratingOf(first!) : null, (n) => void rate(selected, n)),
       allDownloaded

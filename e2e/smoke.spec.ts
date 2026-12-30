@@ -141,6 +141,45 @@ test('logs in, plays an album and skips to the next track', async () => {
     await expect(page.locator('.ml-status')).toHaveText(/^1203 items/)
   })
 
+  await test.step('adding a song a playlist already has asks first', async () => {
+    const added = async (): Promise<string[]> => {
+      const log = (await (await fetch(`${serverUrl}/rest/__log`)).json()) as {
+        endpoint: string
+        params: { songIdToAdd?: string }
+      }[]
+      return log.flatMap((e) =>
+        e.endpoint === 'updatePlaylist' && e.params.songIdToAdd ? [e.params.songIdToAdd] : []
+      )
+    }
+    const addToTestMix = async (title: string): Promise<void> => {
+      await page.locator('.ml-row', { hasText: title }).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Add to playlist' }).hover()
+      await page.getByRole('menuitem', { name: 'Test Mix' }).click()
+    }
+
+    // The mock's Test Mix playlist holds s1 (Tone 220 Hz) and s5.
+    await page.locator('.ml-tree-item', { hasText: 'Audio' }).click()
+    // Scoped to the library: Webamp's own playlist now shows the artist too.
+    const library = page.locator('#ml-window')
+    await library.getByText('Sine Wave Orchestra', { exact: true }).first().click()
+    await library.getByText('Pure Tones', { exact: true }).first().click()
+
+    await addToTestMix('Tone 220 Hz')
+    await expect(page.getByText('“Tone 220 Hz” is already in Test Mix.')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.locator('.ml-dialog')).toHaveCount(0)
+    expect(await added()).toEqual([])
+
+    await addToTestMix('Tone 220 Hz')
+    await page.getByRole('button', { name: 'Add anyway' }).click()
+    await expect.poll(added).toEqual(['s1'])
+
+    // A song the playlist does not have is added without a question.
+    await addToTestMix('Tone 440 Hz')
+    await expect.poll(added).toEqual(['s1', 's2'])
+    await expect(page.locator('.ml-dialog')).toHaveCount(0)
+  })
+
   await test.step('nothing failed along the way', () => {
     expect(pageErrors).toEqual([])
     const log = diagnostics()

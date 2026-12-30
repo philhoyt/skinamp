@@ -96,7 +96,11 @@ const pub = (s) => {
   }
 }
 
-const pubAlbum = (a) => ({ ...a, userRating: ratings.get(a.id) })
+const pubAlbum = (a) => ({
+  ...a,
+  starred: starred.has(a.id) ? '2026-01-01T00:00:00Z' : undefined,
+  userRating: ratings.get(a.id)
+})
 
 function wav(freq, seconds) {
   const rate = 8000,
