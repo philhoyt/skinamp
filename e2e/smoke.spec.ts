@@ -226,6 +226,14 @@ test('logs in, plays an album and skips to the next track', async () => {
     const item = (name: string) => menu.getByText(name, { exact: true })
     // An item with a submenu: its text includes the submenu's.
     const parent = (name: string) => menu.locator('li.parent', { hasText: name }).first()
+    // Submenus open on hover alone. Opening a menu grows the app window to the
+    // whole screen, and the real mouse pointer, when it is inside, then reports
+    // its own position and can undo the hover. So hover again until the click lands.
+    const pick = (submenu: string, name: string): Promise<void> =>
+      expect(async () => {
+        await parent(submenu).hover()
+        await item(name).click({ timeout: 1000 })
+      }).toPass()
     // Webamp closes its menu on any click; one on the page itself changes nothing else.
     const closeMenu = async (): Promise<void> => {
       await page.evaluate('document.body.click()')
@@ -252,14 +260,12 @@ test('logs in, plays an album and skips to the next track', async () => {
 
     await row('Tone 660 Hz').click({ button: 'right' })
     await expect(item('Remove from favorites')).toBeVisible()
-    await parent('Rate').hover()
-    await item('★★★★').click()
+    await pick('Rate', '★★★★')
     await expect.poll(() => calls('setRating')).toEqual([{ id: 's3', rating: '4' }])
 
     // A new playlist: the name is asked in a window of its own.
     await row('Tone 660 Hz').click({ button: 'right' })
-    await parent('Add to playlist').hover()
-    await item('New playlist…').click()
+    await pick('Add to playlist', 'New playlist…')
     await prompt.locator('input').fill('From Player')
     await prompt.getByRole('button', { name: 'OK' }).click()
     await expect(prompt).toHaveCount(0)
@@ -270,14 +276,12 @@ test('logs in, plays an album and skips to the next track', async () => {
     // An existing playlist, with the same duplicate question as the library.
     const before = (await calls('updatePlaylist')).length
     await row('Tone 220 Hz').click({ button: 'right' })
-    await parent('Add to playlist').hover()
-    await item('Test Mix').click()
+    await pick('Add to playlist', 'Test Mix')
     await expect(prompt.getByText('“Tone 220 Hz” is already in Test Mix.')).toBeVisible()
     await prompt.getByRole('button', { name: 'Cancel' }).click()
     await expect(prompt).toHaveCount(0)
     await row('Tone 880 Hz').click({ button: 'right' })
-    await parent('Add to playlist').hover()
-    await item('Test Mix').click()
+    await pick('Add to playlist', 'Test Mix')
     await expect
       .poll(async () => (await calls('updatePlaylist')).slice(before))
       .toEqual([{ playlistId: 'pl1', songIdToAdd: 's4' }])
@@ -296,12 +300,10 @@ test('logs in, plays an album and skips to the next track', async () => {
     // The main window: Webamp's menu, with the playing track's actions added.
     await page.locator('#main-window #marquee').click({ button: 'right' })
     await expect(item('Milkdrop')).toBeVisible()
-    await parent('Current track').hover()
-    await item('Add to favorites').click()
+    await pick('Current track', 'Add to favorites')
     await expect.poll(() => calls('star')).toEqual([{ id: 's3' }, { id: 's2' }])
     await page.locator('#main-window #marquee').click({ button: 'right' })
-    await parent('Current track').hover()
-    await item('Remove from favorites').click()
+    await pick('Current track', 'Remove from favorites')
     await expect.poll(() => calls('unstar')).toEqual([{ id: 's2' }])
 
     // The library shows what the player changed.
@@ -320,8 +322,7 @@ test('logs in, plays an album and skips to the next track', async () => {
 
     // A rating the server refuses is taken back, not left showing as saved.
     await row('Tone 220 Hz').click({ button: 'right' })
-    await parent('Rate').hover()
-    await item('★★').click()
+    await pick('Rate', '★★')
     await expect.poll(async () => (await calls('setRating')).length).toBe(2)
     const refused = library.locator('.ml-row', { hasText: 'Tone 220 Hz' })
     await expect(refused.locator('.ml-rating .on')).toHaveCount(0)
